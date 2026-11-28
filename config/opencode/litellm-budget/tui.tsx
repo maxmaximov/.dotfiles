@@ -121,7 +121,7 @@ export default Plugin.define({
     void refresh();
 
     const removeSlot = context.ui.slot({
-      append: 'sidebar.content', // after the built-in sections
+      prepend: 'sidebar.content', // the first block of the sidebar, above the built-in sections
       render() {
         const tone = (name) =>
           name === 'warning' ? context.theme.text.feedback.warning.base : name === 'error' ? context.theme.text.feedback.error.base : context.theme.text.muted;
