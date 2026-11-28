@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "autoupdate": false,
+  "update": "disable",
   "instructions": [
     "~/wiki/AGENTS.md"
   ],
@@ -9,8 +9,11 @@
     { "package": "@plannotator/opencode@0.29.0", "options": { "workflow": "plan-agent" } }
   ],
   "model": "jb_litellm_anthropic/anthropic/claude-opus-5-5",
-  "small_model": "jb_litellm/openai/gpt-6.2-sol",
-  "disabled_providers": ["opencode", "github-copilot"],
+  // Hide the models of the providers opencode loads by itself
+  "policies": [
+    { "action": "provider.use", "resource": "opencode", "effect": "deny" },
+    { "action": "provider.use", "resource": "github-copilot", "effect": "deny" }
+  ],
   "compaction": {
     "background": false,
     "buffer": 20000,
@@ -25,75 +28,74 @@
   "experimental": {
     "todo": true
   },
-  "permission": {
-    "teamcity_*": "deny",
-    "external_directory": "allow",
+  // Ordered: for a tool call the last rule that matches wins
+  "permissions": [
+    { "action": "teamcity_*", "resource": "*", "effect": "deny" },
+    { "action": "external_directory", "resource": "*", "effect": "allow" },
     // Code Mode off: MCP tools stay ordinary tool calls (codemode: false on every server below). Without the
     // first rule v2 still offers the execute tool and adds its built-in catalog to every request; with it the
     // catalog comes back as 14 ordinary tools, which the other two rules hide. Those tools are new in v2:
     // automation_* schedules prompts and shell commands, opencode_* moves and renames sessions, manages
     // worktrees, lists models and reads MCP resources. To try them, remove the matching rule.
-    "execute": "deny",
-    "automation_*": "deny",
-    "opencode_*": "deny",
-    // plannotator's submit_plan belongs to the plan agent only (the rule under agent.plan allows it there).
+    { "action": "execute", "resource": "*", "effect": "deny" },
+    { "action": "automation_*", "resource": "*", "effect": "deny" },
+    { "action": "opencode_*", "resource": "*", "effect": "deny" },
+    // plannotator's submit_plan belongs to the plan agent only (the rule under agents.plan allows it there).
     // plannotator hides it from build with a hook, but the hook does not run for the compaction summary and for
     // the cache warming ping: there the extra tool changes the tool list and the request misses the session's
     // cache. warming stops after one miss.
-    "submit_plan": "deny",
+    { "action": "submit_plan", "resource": "*", "effect": "deny" },
     // Figma: read-only tools for implementing designs; canvas writes, FigJam, shaders and Weave stay hidden
-    "figma_*": "deny",
-    "figma_get_design_context": "allow",
-    "figma_get_metadata": "allow",
-    "figma_get_screenshot": "allow",
-    "figma_get_variable_defs": "allow",
-    "figma_download_assets": "allow",
-    "figma_whoami": "allow",
+    { "action": "figma_*", "resource": "*", "effect": "deny" },
+    { "action": "figma_get_design_context", "resource": "*", "effect": "allow" },
+    { "action": "figma_get_metadata", "resource": "*", "effect": "allow" },
+    { "action": "figma_get_screenshot", "resource": "*", "effect": "allow" },
+    { "action": "figma_get_variable_defs", "resource": "*", "effect": "allow" },
+    { "action": "figma_download_assets", "resource": "*", "effect": "allow" },
+    { "action": "figma_whoami", "resource": "*", "effect": "allow" },
     // Skills: listed ones load without asking, anything else asks first
-    "skill": {
-      "*": "ask",
-      // built into opencode
-      "opencode": "allow",
-      // superpowers v7.0.2
-      "brainstorming": "allow",
-      "diagnosing-superpowers": "allow",
-      "dispatching-parallel-agents": "allow",
-      "executing-plans": "allow",
-      "finishing-a-development-branch": "allow",
-      "receiving-code-review": "allow",
-      "requesting-code-review": "allow",
-      "subagent-driven-development": "allow",
-      "systematic-debugging": "allow",
-      "test-driven-development": "allow",
-      "using-git-worktrees": "allow",
-      "using-superpowers": "allow",
-      "verification-before-completion": "allow",
-      "writing-plans": "allow",
-      "writing-skills": "allow",
-      // ~/.config/opencode/skills (also in the youtrack and jcp-hub repos)
-      "agent-browser": "allow",
-      // youtrack repo: .agents/skills
-      "backend-agents-md": "allow",
-      "commit-lint": "allow",
-      "gh-pr": "allow",
-      "research-feature": "allow",
-      // youtrack repo: frontend/.agents/skills
-      "playwright-best-practices": "allow",
-      "react-no-effect": "allow",
-      "react19": "allow",
-      "typescript-best-practices": "allow",
-      // youtrack repo: frontend/reports/.claude/skills
-      "recharts-reports": "allow"
-    }
-  },
-  "agent": {
+    { "action": "skill", "resource": "*", "effect": "ask" },
+    // built into opencode
+    { "action": "skill", "resource": "opencode", "effect": "allow" },
+    // superpowers v7.0.2
+    { "action": "skill", "resource": "brainstorming", "effect": "allow" },
+    { "action": "skill", "resource": "diagnosing-superpowers", "effect": "allow" },
+    { "action": "skill", "resource": "dispatching-parallel-agents", "effect": "allow" },
+    { "action": "skill", "resource": "executing-plans", "effect": "allow" },
+    { "action": "skill", "resource": "finishing-a-development-branch", "effect": "allow" },
+    { "action": "skill", "resource": "receiving-code-review", "effect": "allow" },
+    { "action": "skill", "resource": "requesting-code-review", "effect": "allow" },
+    { "action": "skill", "resource": "subagent-driven-development", "effect": "allow" },
+    { "action": "skill", "resource": "systematic-debugging", "effect": "allow" },
+    { "action": "skill", "resource": "test-driven-development", "effect": "allow" },
+    { "action": "skill", "resource": "using-git-worktrees", "effect": "allow" },
+    { "action": "skill", "resource": "using-superpowers", "effect": "allow" },
+    { "action": "skill", "resource": "verification-before-completion", "effect": "allow" },
+    { "action": "skill", "resource": "writing-plans", "effect": "allow" },
+    { "action": "skill", "resource": "writing-skills", "effect": "allow" },
+    // ~/.config/opencode/skills (also in the youtrack and jcp-hub repos)
+    { "action": "skill", "resource": "agent-browser", "effect": "allow" },
+    // youtrack repo: .agents/skills
+    { "action": "skill", "resource": "backend-agents-md", "effect": "allow" },
+    { "action": "skill", "resource": "commit-lint", "effect": "allow" },
+    { "action": "skill", "resource": "gh-pr", "effect": "allow" },
+    { "action": "skill", "resource": "research-feature", "effect": "allow" },
+    // youtrack repo: frontend/.agents/skills
+    { "action": "skill", "resource": "playwright-best-practices", "effect": "allow" },
+    { "action": "skill", "resource": "react-no-effect", "effect": "allow" },
+    { "action": "skill", "resource": "react19", "effect": "allow" },
+    { "action": "skill", "resource": "typescript-best-practices", "effect": "allow" },
+    // youtrack repo: frontend/reports/.claude/skills
+    { "action": "skill", "resource": "recharts-reports", "effect": "allow" }
+  ],
+  "agents": {
     "explore": {
       "model": "jb_litellm/openai/gpt-6.2-sol",
       // top-level rules apply after explore's own "*": "deny"; keep it without skills and Figma
-      "permission": {
-        "skill": "deny",
-        "figma_*": "deny"
-      }
+      "permissions": [
+        { "action": "skill", "resource": "*", "effect": "deny" },
+        { "action": "figma_*", "resource": "*", "effect": "deny" }
+      ]
     },
     "general": {
       "model": "jb_litellm/openai/gpt-6.2-sol"
@@ -102,9 +104,13 @@
       "model": "jb_litellm/openai/gpt-6.2-sol"
     },
     "plan": {
-      "permission": {
-        "submit_plan": "allow"
-      }
+      "permissions": [
+        { "action": "submit_plan", "resource": "*", "effect": "allow" }
+      ]
+    },
+    // session titles
+    "title": {
+      "model": "jb_litellm/openai/gpt-6.2-sol"
     }
   },
   // limit: v2 compacts at min(context, input) - compaction.buffer and sends
@@ -169,113 +175,115 @@
     }
   },
   "mcp": {
-    "youtrack": {
-      "enabled": true,
-      "codemode": false,
-      "type": "remote",
-      "url": "https://youtrack.jetbrains.com/mcp",
-      "headers": {
-        "Authorization": "Bearer {env:OPENCODE_YOUTRACK_API_KEY}"
-      }
-    },
-    "teamcity": {
-      "enabled": true,
-      "codemode": false,
-      "type": "local",
-      "command": [
-        "npx",
-        "-y",
-        "@daghis/teamcity-mcp"
-      ],
-      "environment": {
-        "TEAMCITY_URL": "https://buildserver.labs.intellij.net",
-        "TEAMCITY_TOKEN": "{env:OPENCODE_TEAMCITY_TOKEN}",
-        "MCP_MODE": "dev"
-      }
-    },
-    "github": {
-      "enabled": false,
-      "codemode": false,
-      "type": "local",
-      "command": [
-        "npx",
-        "-y",
-        "@modelcontextprotocol/server-github"
-      ],
-      "environment": {
-        "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:OPENCODE_GITHUB_PERSONAL_ACCESS_TOKEN}"
-      }
-    },
-    "playwright": {
-      "enabled": false,
-      "codemode": false,
-      "type": "local",
-      "command": [
-        "npx",
-        "@playwright/mcp@latest"
-      ]
-    },
-    "context7": {
-      "enabled": false,
-      "codemode": false,
-      "type": "remote",
-      "url": "https://mcp.context7.com/mcp",
-      "headers": {
-        "CONTEXT7_API_KEY": "{env:OPENCODE_CONTEXT7_API_KEY}"
-      }
-    },
-    "mise": {
-      "enabled": false,
-      "codemode": false,
-      "type": "local",
-      "command": [
-        "mise",
-        "mcp"
-      ],
-      "environment": {
-        "MISE_EXPERIMENTAL": "1"
-      }
-    },
-    "chrome-devtools": {
-      "enabled": true,
-      "codemode": false,
-      "type": "local",
-      "command": [
-        "npx",
-        "-y",
-        "chrome-devtools-mcp@latest"
-      ]
-    },
-    "agentation": {
-      "enabled": false,
-      "codemode": false,
-      "type": "local",
-      "command": [
-        "npx",
-        "-y",
-        "agentation-mcp",
-        "server"
-      ]
-    },
-    "glean": {
-      "enabled": false,
-      "codemode": false,
-      "type": "remote",
-      "url": "https://jetbrains-be.glean.com/mcp/default"
-    },
-    "figma": {
-      // Off by default: six tool schemas + server instructions add ~9.7k tokens to every build/plan/general/ci
-      // request. Turn on in a TUI when needed: ctrl+p -> Toggle MCPs (/mcps), space on figma.
-      // Not saved: a TUI restart turns it off again. Toggling mid-session rewrites that session's cache once.
-      "enabled": false,
-      "codemode": false,
-      "type": "remote",
-      "url": "https://mcp.figma.com/mcp",
-      // Figma's client registration rejects opencode v1's default http://127.0.0.1:19876/mcp/oauth/callback
-      // with 400 invalid_redirect_uri (shown as a bare "Authentication failed"); a one-segment path is accepted.
-      // Not fixed in v1: anomalyco/opencode#57360, #59945.
-      "oauth": {
-        "redirectUri": "http://127.0.0.1:19876/callback"
+    "servers": {
+      "youtrack": {
+        "disabled": false,
+        "codemode": false,
+        "type": "remote",
+        "url": "https://youtrack.jetbrains.com/mcp",
+        "headers": {
+          "Authorization": "Bearer {env:OPENCODE_YOUTRACK_API_KEY}"
+        }
+      },
+      "teamcity": {
+        "disabled": false,
+        "codemode": false,
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@daghis/teamcity-mcp"
+        ],
+        "environment": {
+          "TEAMCITY_URL": "https://buildserver.labs.intellij.net",
+          "TEAMCITY_TOKEN": "{env:OPENCODE_TEAMCITY_TOKEN}",
+          "MCP_MODE": "dev"
+        }
+      },
+      "github": {
+        "disabled": true,
+        "codemode": false,
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@modelcontextprotocol/server-github"
+        ],
+        "environment": {
+          "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:OPENCODE_GITHUB_PERSONAL_ACCESS_TOKEN}"
+        }
+      },
+      "playwright": {
+        "disabled": true,
+        "codemode": false,
+        "type": "local",
+        "command": [
+          "npx",
+          "@playwright/mcp@latest"
+        ]
+      },
+      "context7": {
+        "disabled": true,
+        "codemode": false,
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp",
+        "headers": {
+          "CONTEXT7_API_KEY": "{env:OPENCODE_CONTEXT7_API_KEY}"
+        }
+      },
+      "mise": {
+        "disabled": true,
+        "codemode": false,
+        "type": "local",
+        "command": [
+          "mise",
+          "mcp"
+        ],
+        "environment": {
+          "MISE_EXPERIMENTAL": "1"
+        }
+      },
+      "chrome-devtools": {
+        "disabled": false,
+        "codemode": false,
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "chrome-devtools-mcp@latest"
+        ]
+      },
+      "agentation": {
+        "disabled": true,
+        "codemode": false,
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "agentation-mcp",
+          "server"
+        ]
+      },
+      "glean": {
+        "disabled": true,
+        "codemode": false,
+        "type": "remote",
+        "url": "https://jetbrains-be.glean.com/mcp/default"
+      },
+      "figma": {
+        // Off by default: six tool schemas + server instructions add ~9.7k tokens to every build/plan/general/ci
+        // request. Turn on in a TUI when needed: ctrl+p -> Toggle MCPs (/mcps), space on figma.
+        // Not saved: a TUI restart turns it off again. Toggling mid-session rewrites that session's cache once.
+        "disabled": true,
+        "codemode": false,
+        "type": "remote",
+        "url": "https://mcp.figma.com/mcp",
+        // Figma's client registration rejects opencode v1's default http://127.0.0.1:19876/mcp/oauth/callback
+        // with 400 invalid_redirect_uri (shown as a bare "Authentication failed"); a one-segment path is accepted.
+        // Not fixed in v1: anomalyco/opencode#57360, #59945.
+        "oauth": {
+          "redirect_uri": "http://127.0.0.1:19876/callback"
+        }
       }
     }
   }
