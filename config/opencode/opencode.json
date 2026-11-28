@@ -1,27 +1,41 @@
 {
-  "$schema": "https://raw.githubusercontent.com/anomalyco/opencode/ccd3aa787a0996307f329498de17efa991d7ab12/packages/schema/script/config-v1.json",
+  "$schema": "https://opencode.ai/config.json",
   "autoupdate": false,
   "instructions": [
     "~/wiki/AGENTS.md"
   ],
-  "plugin": [
+  "plugins": [
     "superpowers@git+https://github.com/obra/superpowers.git#v7.0.2",
-    "@plannotator/opencode@0.29.0"
+    { "package": "@plannotator/opencode@0.29.0", "options": { "workflow": "plan-agent" } }
   ],
   "model": "jb_litellm_anthropic/anthropic/claude-opus-5-5",
   "small_model": "jb_litellm/openai/gpt-6.2-sol",
   "disabled_providers": ["opencode", "github-copilot"],
   "compaction": {
-    "prune": false,
-    "preserve_recent_tokens": 40000
+    "background": false,
+    "buffer": 20000,
+    "keep": {
+      "tokens": 40000
+    }
   },
   "tool_output": {
     "max_lines": 500,
     "max_bytes": 16384
   },
+  "experimental": {
+    "todo": true
+  },
   "permission": {
     "teamcity_*": "deny",
     "external_directory": "allow",
+    // Code Mode off: MCP tools stay ordinary tool calls (codemode: false on every server below). Without the
+    // first rule v2 still offers the execute tool and adds its built-in catalog to every request; with it the
+    // catalog comes back as 14 ordinary tools, which the other two rules hide. Those tools are new in v2:
+    // automation_* schedules prompts and shell commands, opencode_* moves and renames sessions, manages
+    // worktrees, lists models and reads MCP resources. To try them, remove the matching rule.
+    "execute": "deny",
+    "automation_*": "deny",
+    "opencode_*": "deny",
     // Figma: read-only tools for implementing designs; canvas writes, FigJam, shaders and Weave stay hidden
     "figma_*": "deny",
     "figma_get_design_context": "allow",
@@ -34,7 +48,7 @@
     "skill": {
       "*": "ask",
       // built into opencode
-      "customize-opencode": "allow",
+      "opencode": "allow",
       // superpowers v7.0.2
       "brainstorming": "allow",
       "diagnosing-superpowers": "allow",
@@ -83,127 +97,58 @@
       "model": "jb_litellm/openai/gpt-6.2-sol"
     }
   },
-  // limit.output: for each model step (thinking + text + tool arguments) opencode v1 sends
-  // max_tokens = min(limit.output, $OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX), and the env var defaults
-  // to 32000. So limit.output can only lower the cap; 128000 (max_output_tokens in LiteLLM) has no
-  // effect. The real cap is the env var: 64000, exported in ~/.config/zsh/.zshenv and read once at
-  // startup. limit.output stays because the schema requires it alongside limit.context.
-  "provider": {
+  // limit: v2 compacts at min(context, input) - compaction.buffer and sends
+  // max_tokens = min(output, 0.99 * context - used). context is the model's real window, input is my ceiling.
+  "providers": {
     "jb_litellm": {
-      "npm": "@ai-sdk/openai-compatible",
       "name": "JB LiteLLM",
-      "options": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
         "baseURL": "https://litellm.labs.jb.gg/",
         "apiKey": "{env:OPENCODE_JB_LITELLM_API_KEY}"
       },
       "models": {
         "openai/gpt-6.2-astra": {
           "name": "GPT-6.2 Astra",
-          "reasoning": true,
-          "modalities": {
-            "input": [
-              "text",
-              "image",
-              "pdf"
-            ]
-          },
-          "limit": {
-            "context": 270000,
-            "input": 270000,
-            "output": 128000 // no effect: the real cap is $OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX, see the note above "provider"
-          },
-          "cost": {
-            "input": 8,
-            "output": 40,
-            "cache_read": 0.4,
-            "cache_write": 10
-          },
-          "variants": {
-            "xhigh": {
-              "reasoningEffort": "xhigh"
-            }
-          }
+          "capabilities": { "input": ["text", "image", "pdf"] },
+          "limit": { "context": 922000, "input": 270000, "output": 64000 },
+          "cost": { "input": 8, "output": 40, "cache": { "read": 0.4, "write": 10 } },
+          "variants": [{ "id": "xhigh", "settings": { "reasoningEffort": "xhigh" } }]
         },
         "openai/gpt-6.2-sol": {
           "name": "GPT-6.2 Sol",
-          "reasoning": true,
-          "modalities": {
-            "input": [
-              "text",
-              "image",
-              "pdf"
-            ]
-          },
-          "limit": {
-            "context": 270000,
-            "input": 270000,
-            "output": 128000 // no effect: the real cap is $OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX, see the note above "provider"
-          },
-          "cost": {
-            "input": 2,
-            "output": 10,
-            "cache_read": 0.1,
-            "cache_write": 2.5
-          },
-          "variants": {
-            "xhigh": {
-              "reasoningEffort": "xhigh"
-            }
-          }
+          "capabilities": { "input": ["text", "image", "pdf"] },
+          "limit": { "context": 922000, "input": 270000, "output": 64000 },
+          "cost": { "input": 2, "output": 10, "cache": { "read": 0.1, "write": 2.5 } },
+          "variants": [{ "id": "xhigh", "settings": { "reasoningEffort": "xhigh" } }]
         }
       }
     },
     "jb_litellm_anthropic": {
-      "npm": "@ai-sdk/anthropic",
       "name": "JB LiteLLM (Anthropic)",
-      "options": {
+      "package": "@opencode/ai/providers/anthropic",
+      "settings": {
         "baseURL": "http://127.0.0.1:18765/v1",
         "apiKey": "{env:OPENCODE_JB_LITELLM_API_KEY}"
       },
       "models": {
         "anthropic/claude-fable-5-2": {
           "name": "Claude Fable 5.2",
-          "reasoning": true,
-          "modalities": {
-            "input": [
-              "text",
-              "image",
-              "pdf"
-            ]
+          "capabilities": {
+            "input": ["text", "image", "pdf"],
+            "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh", "max"] }
           },
-          "limit": {
-            "context": 400000,
-            "input": 400000,
-            "output": 128000 // no effect: the real cap is $OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX, see the note above "provider"
-          },
-          "cost": {
-            "input": 8,
-            "output": 40,
-            "cache_read": 0.2,
-            "cache_write": 10
-          }
+          "limit": { "context": 1000000, "input": 400000, "output": 64000 },
+          "cost": { "input": 8, "output": 40, "cache": { "read": 0.2, "write": 10 } }
         },
         "anthropic/claude-opus-5-5": {
           "name": "Claude Opus 5.5",
-          "reasoning": true,
-          "modalities": {
-            "input": [
-              "text",
-              "image",
-              "pdf"
-            ]
+          "capabilities": {
+            "input": ["text", "image", "pdf"],
+            "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh", "max"] }
           },
-          "limit": {
-            "context": 400000,
-            "input": 400000,
-            "output": 128000 // no effect: the real cap is $OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX, see the note above "provider"
-          },
-          "cost": {
-            "input": 4,
-            "output": 20,
-            "cache_read": 0.2,
-            "cache_write": 8
-          }
+          "limit": { "context": 1000000, "input": 400000, "output": 64000 },
+          "cost": { "input": 4, "output": 20, "cache": { "read": 0.2, "write": 8 } }
         }
       }
     }
@@ -211,6 +156,7 @@
   "mcp": {
     "youtrack": {
       "enabled": true,
+      "codemode": false,
       "type": "remote",
       "url": "https://youtrack.jetbrains.com/mcp",
       "headers": {
@@ -219,6 +165,7 @@
     },
     "teamcity": {
       "enabled": true,
+      "codemode": false,
       "type": "local",
       "command": [
         "npx",
@@ -233,6 +180,7 @@
     },
     "github": {
       "enabled": false,
+      "codemode": false,
       "type": "local",
       "command": [
         "npx",
@@ -245,6 +193,7 @@
     },
     "playwright": {
       "enabled": false,
+      "codemode": false,
       "type": "local",
       "command": [
         "npx",
@@ -253,6 +202,7 @@
     },
     "context7": {
       "enabled": false,
+      "codemode": false,
       "type": "remote",
       "url": "https://mcp.context7.com/mcp",
       "headers": {
@@ -261,6 +211,7 @@
     },
     "mise": {
       "enabled": false,
+      "codemode": false,
       "type": "local",
       "command": [
         "mise",
@@ -272,6 +223,7 @@
     },
     "chrome-devtools": {
       "enabled": true,
+      "codemode": false,
       "type": "local",
       "command": [
         "npx",
@@ -281,6 +233,7 @@
     },
     "agentation": {
       "enabled": false,
+      "codemode": false,
       "type": "local",
       "command": [
         "npx",
@@ -291,6 +244,7 @@
     },
     "glean": {
       "enabled": false,
+      "codemode": false,
       "type": "remote",
       "url": "https://jetbrains-be.glean.com/mcp/default"
     },
@@ -299,6 +253,7 @@
       // request. Turn on in a TUI when needed: ctrl+p -> Toggle MCPs (/mcps), space on figma.
       // Not saved: a TUI restart turns it off again. Toggling mid-session rewrites that session's cache once.
       "enabled": false,
+      "codemode": false,
       "type": "remote",
       "url": "https://mcp.figma.com/mcp",
       // Figma's client registration rejects opencode v1's default http://127.0.0.1:19876/mcp/oauth/callback
