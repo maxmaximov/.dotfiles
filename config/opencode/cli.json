@@ -13,5 +13,13 @@
     "thinking": "hide",
     "grouping": "auto"
   },
-  "animations": true
+  "animations": true,
+  "plugins": [
+    {
+      "package": "./litellm-budget",
+      "options": {
+        "provider": "jb_litellm_anthropic"
+      }
+    }
+  ]
 }
