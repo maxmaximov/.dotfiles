@@ -36,6 +36,11 @@
     "execute": "deny",
     "automation_*": "deny",
     "opencode_*": "deny",
+    // plannotator's submit_plan belongs to the plan agent only (the rule under agent.plan allows it there).
+    // plannotator hides it from build with a hook, but the hook does not run for the compaction summary and for
+    // the cache warming ping: there the extra tool changes the tool list and the request misses the session's
+    // cache. warming stops after one miss.
+    "submit_plan": "deny",
     // Figma: read-only tools for implementing designs; canvas writes, FigJam, shaders and Weave stay hidden
     "figma_*": "deny",
     "figma_get_design_context": "allow",
@@ -95,6 +100,11 @@
     },
     "compaction": {
       "model": "jb_litellm/openai/gpt-6.2-sol"
+    },
+    "plan": {
+      "permission": {
+        "submit_plan": "allow"
+      }
     }
   },
   // limit: v2 compacts at min(context, input) - compaction.buffer and sends
@@ -129,7 +139,12 @@
       "package": "@opencode/ai/providers/anthropic",
       "settings": {
         "baseURL": "http://127.0.0.1:18765/v1",
-        "apiKey": "{env:OPENCODE_JB_LITELLM_API_KEY}"
+        "apiKey": "{env:OPENCODE_JB_LITELLM_API_KEY}",
+        // opencode writes the 1 h cache itself and keeps a session warm for 12 hours after its last request
+        // (interval auto: a ping every 54 minutes; subagent sessions are not warmed). Only together with the
+        // submit_plan rules above. With ttl set here the cache proxy behind baseURL sends no pings and only
+        // keeps its journal.
+        "cache": { "ttl": "1h", "warming": { "duration": "12 hours" } }
       },
       "models": {
         "anthropic/claude-fable-5-2": {
