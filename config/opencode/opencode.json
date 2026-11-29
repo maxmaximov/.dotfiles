@@ -1,5 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  // No update checks: opencode is installed and upgraded with brew
   "update": "disable",
   "instructions": [
     "~/wiki/AGENTS.md"
@@ -14,6 +15,13 @@
     { "action": "provider.use", "resource": "opencode", "effect": "deny" },
     { "action": "provider.use", "resource": "github-copilot", "effect": "deny" }
   ],
+  // buffer: automatic compaction starts when the conversation reaches limit.input minus this: 380k for opus
+  // and fable, 250k for sol. The default is 15% of the window.
+  // keep.tokens: recent conversation kept as is beside the summary. The default is 15000.
+  // background: with true (the default) the summary is written ahead of time, 60k tokens before the
+  // threshold, and swapped in when compaction is due, so the session does not wait for it. A summary that is
+  // never used is still paid for, and with the compaction agent on another model (agents.compaction below)
+  // the summary request cannot reuse the session's prompt cache. Off until tried and measured.
   "compaction": {
     "background": false,
     "buffer": 20000,
@@ -21,22 +29,28 @@
       "tokens": 40000
     }
   },
+  // Longer tool output is cut and saved to a file. The defaults are 2000 lines and 51200 bytes.
   "tool_output": {
     "max_lines": 500,
     "max_bytes": 16384
   },
   "experimental": {
+    // the todowrite tool; off by default
     "todo": true
   },
   // Ordered: for a tool call the last rule that matches wins
   "permissions": [
     { "action": "teamcity_*", "resource": "*", "effect": "deny" },
     { "action": "external_directory", "resource": "*", "effect": "allow" },
-    // Code Mode off: MCP tools stay ordinary tool calls (codemode: false on every server below). Without the
-    // first rule v2 still offers the execute tool and adds its built-in catalog to every request; with it the
-    // catalog comes back as 14 ordinary tools, which the other two rules hide. Those tools are new in v2:
-    // automation_* schedules prompts and shell commands, opencode_* moves and renames sessions, manages
-    // worktrees, lists models and reads MCP resources. To try them, remove the matching rule.
+    // Code Mode is off. By default opencode hides MCP tools behind one tool, execute: the model writes
+    // JavaScript that calls them, and intermediate results stay out of the context. Here every MCP tool is an
+    // ordinary tool call with its own schema in each request: `codemode: false` on every server below plus the
+    // execute rule. Without that rule execute stays, for opencode's own catalog. With it the catalog is listed
+    // as 14 ordinary tools, which the other two rules hide:
+    //   automation_*  run a prompt, a script or a shell command on a schedule or on an MCP event
+    //   opencode_*    rename and move sessions, create and list worktrees, list models, read MCP resources
+    // Off until tried and measured: the effect on cost and on how reliably the models call tools is unknown.
+    // To turn Code Mode on, remove the execute rule and `codemode: false`. To get a hidden tool, remove its rule.
     { "action": "execute", "resource": "*", "effect": "deny" },
     { "action": "automation_*", "resource": "*", "effect": "deny" },
     { "action": "opencode_*", "resource": "*", "effect": "deny" },
@@ -113,7 +127,7 @@
       "model": "jb_litellm/openai/gpt-6.2-sol"
     }
   },
-  // limit: v2 compacts at min(context, input) - compaction.buffer and sends
+  // limit: opencode compacts at min(context, input) - compaction.buffer and sends
   // max_tokens = min(output, 0.99 * context - used). context is the model's real window, input is my ceiling.
   "providers": {
     "jb_litellm": {
@@ -148,7 +162,8 @@
         "apiKey": "{env:OPENCODE_JB_LITELLM_API_KEY}",
         // opencode writes the 1 h cache itself and keeps a session warm for 12 hours after its last request
         // (interval auto: a ping every 54 minutes; subagent sessions are not warmed). Only together with the
-        // submit_plan rules above.
+        // submit_plan rules above. Without ttl the cache lives 5 minutes; warming is off by default.
+        // A service restart drops the schedule: a session is warmed again only after its next request.
         "cache": { "ttl": "1h", "warming": { "duration": "12 hours" } }
       },
       "models": {
@@ -271,8 +286,8 @@
       },
       "figma": {
         // Off by default: six tool schemas + server instructions add ~9.7k tokens to every build/plan/general/ci
-        // request. Turn on in a TUI when needed: ctrl+p -> Toggle MCPs (/mcps), space on figma.
-        // Not saved: a TUI restart turns it off again. Toggling mid-session rewrites that session's cache once.
+        // request. Turn on when needed: /mcps in the TUI. The switch is kept by the service for the current
+        // directory until the service restarts. Toggling mid-session rewrites that session's cache once.
         "disabled": true,
         "codemode": false,
         "type": "remote",
