@@ -1,5 +1,6 @@
 tap "domt4/autoupdate"
 tap "anomalyco/tap"
+tap "jetbrains/utils"
 
 brew "agent-browser"
 brew "bat"
@@ -27,6 +28,7 @@ brew "vim"
 brew "watchman"
 brew "wget"
 brew "xdg-ninja", args: ["HEAD"]
+brew "jetbrains/utils/youtrack"
 brew "jandedobbeleer/oh-my-posh/oh-my-posh"
 
 cask "1password"
