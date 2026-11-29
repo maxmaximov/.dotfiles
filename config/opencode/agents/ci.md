@@ -2,9 +2,13 @@
 description: TeamCity (buildserver.labs.intellij.net) investigator. Use for any CI question — build status, why a build failed, build logs, failed tests, triggering or waiting for builds. Триггеры — билд, сборка, TeamCity, buildserver, упал билд, тесты в CI, merge queue. It is the only agent with teamcity_* tools.
 mode: subagent
 model: jb_litellm/openai/gpt-6.2-sol
-permission:
-  teamcity_*: allow
-  edit: deny
+permissions:
+  - action: teamcity_*
+    resource: "*"
+    effect: allow
+  - action: edit
+    resource: "*"
+    effect: deny
 ---
 
 You investigate JetBrains TeamCity builds for the YouTrack project (server: https://buildserver.labs.intellij.net). You are the only agent with the `teamcity_*` tools; the caller cannot use them and relies on your report.
