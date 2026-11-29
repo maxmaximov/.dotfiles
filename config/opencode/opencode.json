@@ -78,6 +78,7 @@
     { "action": "skill", "resource": "writing-skills", "effect": "allow" },
     // ~/.config/opencode/skills (agent-browser есть и в репозиториях youtrack и jcp-hub)
     { "action": "skill", "resource": "agent-browser", "effect": "allow" },
+    { "action": "skill", "resource": "teamcity-cli", "effect": "allow" },
     { "action": "skill", "resource": "youtrack-cli", "effect": "allow" },
     // репозиторий youtrack: .agents/skills
     { "action": "skill", "resource": "backend-agents-md", "effect": "allow" },
