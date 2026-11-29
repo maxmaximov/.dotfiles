@@ -27,6 +27,7 @@ brew "tldr"
 brew "vim"
 brew "watchman"
 brew "wget"
+brew "jetbrains/utils/teamcity"
 brew "xdg-ninja", args: ["HEAD"]
 brew "jetbrains/utils/youtrack"
 brew "jandedobbeleer/oh-my-posh/oh-my-posh"
