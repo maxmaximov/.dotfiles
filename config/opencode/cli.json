@@ -11,7 +11,8 @@
     "sidebar": "auto",
     "scrollbar": false,
     "thinking": "hide",
-    "grouping": "auto"
+    "grouping": "auto",
+    "verbosity": "low"
   },
   "animations": true,
   "plugins": [
