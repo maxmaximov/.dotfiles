@@ -76,8 +76,9 @@
     { "action": "skill", "resource": "verification-before-completion", "effect": "allow" },
     { "action": "skill", "resource": "writing-plans", "effect": "allow" },
     { "action": "skill", "resource": "writing-skills", "effect": "allow" },
-    // ~/.config/opencode/skills (есть и в репозиториях youtrack и jcp-hub)
+    // ~/.config/opencode/skills (agent-browser есть и в репозиториях youtrack и jcp-hub)
     { "action": "skill", "resource": "agent-browser", "effect": "allow" },
+    { "action": "skill", "resource": "youtrack-cli", "effect": "allow" },
     // репозиторий youtrack: .agents/skills
     { "action": "skill", "resource": "backend-agents-md", "effect": "allow" },
     { "action": "skill", "resource": "commit-lint", "effect": "allow" },
