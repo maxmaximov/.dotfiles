@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  // No update checks: opencode is installed and upgraded with brew
+  // Обновления ставит brew
   "update": "disable",
   "instructions": [
     "~/wiki/AGENTS.md"
@@ -10,18 +10,17 @@
     { "package": "@plannotator/opencode@0.29.0", "options": { "workflow": "plan-agent" } }
   ],
   "model": "jb_litellm_anthropic/anthropic/claude-opus-5-5",
-  // Hide the models of the providers opencode loads by itself
+  // Прячет модели провайдеров, которых opencode подключает сам
   "policies": [
     { "action": "provider.use", "resource": "opencode", "effect": "deny" },
     { "action": "provider.use", "resource": "github-copilot", "effect": "deny" }
   ],
-  // buffer: automatic compaction starts when the conversation reaches limit.input minus this: 380k for opus
-  // and fable, 250k for sol. The default is 15% of the window.
-  // keep.tokens: recent conversation kept as is beside the summary. The default is 15000.
-  // background: with true (the default) the summary is written ahead of time, 60k tokens before the
-  // threshold, and swapped in when compaction is due, so the session does not wait for it. A summary that is
-  // never used is still paid for, and with the compaction agent on another model (agents.compaction below)
-  // the summary request cannot reuse the session's prompt cache. Off until tried and measured.
+  // buffer: автокомпакция начинается на limit.input минус buffer — 380k у opus и fable, 250k у sol.
+  //   По умолчанию 15% окна.
+  // keep.tokens: хвост разговора, который остаётся рядом с итогом как есть. По умолчанию 15000.
+  // background: при true (по умолчанию) итог пишется заранее, примерно за 60k токенов до порога, и на пороге
+  //   подставляется готовым. Неиспользованный итог оплачен. Выключено, пока не измерено: итог у меня пишет
+  //   sol (agents.compaction) и кэш сессии не читает.
   "compaction": {
     "background": false,
     "buffer": 20000,
@@ -29,37 +28,32 @@
       "tokens": 40000
     }
   },
-  // Longer tool output is cut and saved to a file. The defaults are 2000 lines and 51200 bytes.
+  // Вывод тула длиннее этого обрезается и сохраняется в файл. По умолчанию 2000 строк и 51200 байт.
   "tool_output": {
     "max_lines": 500,
     "max_bytes": 16384
   },
   "experimental": {
-    // the todowrite tool; off by default
+    // тул todowrite; по умолчанию выключен
     "todo": true
   },
-  // Ordered: for a tool call the last rule that matches wins
+  // Порядок важен: действует последнее подходящее правило
   "permissions": [
     { "action": "teamcity_*", "resource": "*", "effect": "deny" },
     { "action": "external_directory", "resource": "*", "effect": "allow" },
-    // Code Mode is off. By default opencode hides MCP tools behind one tool, execute: the model writes
-    // JavaScript that calls them, and intermediate results stay out of the context. Here every MCP tool is an
-    // ordinary tool call with its own schema in each request: `codemode: false` on every server below plus the
-    // execute rule. Without that rule execute stays, for opencode's own catalog. With it the catalog is listed
-    // as 14 ordinary tools, which the other two rules hide:
-    //   automation_*  run a prompt, a script or a shell command on a schedule or on an MCP event
-    //   opencode_*    rename and move sessions, create and list worktrees, list models, read MCP resources
-    // Off until tried and measured: the effect on cost and on how reliably the models call tools is unknown.
-    // To turn Code Mode on, remove the execute rule and `codemode: false`. To get a hidden tool, remove its rule.
+    // Code Mode выключен. По умолчанию opencode прячет MCP-тулы за одним тулом execute: модель пишет JavaScript,
+    // который их вызывает, и промежуточные результаты в контекст не попадают. Здесь каждый MCP-тул — обычный
+    // вызов со своей схемой в каждом запросе: `codemode: false` у всех серверов ниже и это правило.
+    // Включить: убрать правило и `codemode: false`. Влияние на цену и надёжность вызовов не измерено.
+    // Без execute собственные тулы opencode тоже идут обычными тулами: automation_* (промпт, скрипт или
+    // команда по расписанию или по событию MCP) и opencode_* (сессии, worktree, модели, ресурсы MCP).
+    // Они открыты всем агентам, кроме explore; спрятать — правилом deny на automation_* или opencode_*.
     { "action": "execute", "resource": "*", "effect": "deny" },
-    { "action": "automation_*", "resource": "*", "effect": "deny" },
-    { "action": "opencode_*", "resource": "*", "effect": "deny" },
-    // plannotator's submit_plan belongs to the plan agent only (the rule under agents.plan allows it there).
-    // plannotator hides it from build with a hook, but the hook does not run for the compaction summary and for
-    // the cache warming ping: there the extra tool changes the tool list and the request misses the session's
-    // cache. warming stops after one miss.
+    // submit_plan (plannotator) — только агенту plan: там его разрешает правило в agents.plan. У build тул
+    // прячет хук plannotator, но для итога компакции и пинга подогрева хук не срабатывает: лишний тул меняет
+    // список тулов, и запрос промахивается мимо кэша сессии. Подогрев после одного промаха прекращается.
     { "action": "submit_plan", "resource": "*", "effect": "deny" },
-    // Figma: read-only tools for implementing designs; canvas writes, FigJam, shaders and Weave stay hidden
+    // Figma: только тулы чтения для вёрстки по макету; запись на холст, FigJam, шейдеры и Weave спрятаны
     { "action": "figma_*", "resource": "*", "effect": "deny" },
     { "action": "figma_get_design_context", "resource": "*", "effect": "allow" },
     { "action": "figma_get_metadata", "resource": "*", "effect": "allow" },
@@ -67,9 +61,9 @@
     { "action": "figma_get_variable_defs", "resource": "*", "effect": "allow" },
     { "action": "figma_download_assets", "resource": "*", "effect": "allow" },
     { "action": "figma_whoami", "resource": "*", "effect": "allow" },
-    // Skills: listed ones load without asking, anything else asks first
+    // Скиллы: перечисленные загружаются без вопроса, остальные — с вопросом
     { "action": "skill", "resource": "*", "effect": "ask" },
-    // built into opencode
+    // встроенный
     { "action": "skill", "resource": "opencode", "effect": "allow" },
     // superpowers v7.0.2
     { "action": "skill", "resource": "brainstorming", "effect": "allow" },
@@ -87,25 +81,25 @@
     { "action": "skill", "resource": "verification-before-completion", "effect": "allow" },
     { "action": "skill", "resource": "writing-plans", "effect": "allow" },
     { "action": "skill", "resource": "writing-skills", "effect": "allow" },
-    // ~/.config/opencode/skills (also in the youtrack and jcp-hub repos)
+    // ~/.config/opencode/skills (есть и в репозиториях youtrack и jcp-hub)
     { "action": "skill", "resource": "agent-browser", "effect": "allow" },
-    // youtrack repo: .agents/skills
+    // репозиторий youtrack: .agents/skills
     { "action": "skill", "resource": "backend-agents-md", "effect": "allow" },
     { "action": "skill", "resource": "commit-lint", "effect": "allow" },
     { "action": "skill", "resource": "gh-pr", "effect": "allow" },
     { "action": "skill", "resource": "research-feature", "effect": "allow" },
-    // youtrack repo: frontend/.agents/skills
+    // репозиторий youtrack: frontend/.agents/skills
     { "action": "skill", "resource": "playwright-best-practices", "effect": "allow" },
     { "action": "skill", "resource": "react-no-effect", "effect": "allow" },
     { "action": "skill", "resource": "react19", "effect": "allow" },
     { "action": "skill", "resource": "typescript-best-practices", "effect": "allow" },
-    // youtrack repo: frontend/reports/.claude/skills
+    // репозиторий youtrack: frontend/reports/.claude/skills
     { "action": "skill", "resource": "recharts-reports", "effect": "allow" }
   ],
   "agents": {
     "explore": {
       "model": "jb_litellm/openai/gpt-6.2-sol",
-      // top-level rules apply after explore's own "*": "deny"; keep it without skills and Figma
+      // Общие правила применяются после собственного "*": "deny" у explore, поэтому скиллы и Figma закрыты здесь
       "permissions": [
         { "action": "skill", "resource": "*", "effect": "deny" },
         { "action": "figma_*", "resource": "*", "effect": "deny" }
@@ -122,13 +116,13 @@
         { "action": "submit_plan", "resource": "*", "effect": "allow" }
       ]
     },
-    // session titles
+    // заголовки сессий
     "title": {
       "model": "jb_litellm/openai/gpt-6.2-sol"
     }
   },
-  // limit: opencode compacts at min(context, input) - compaction.buffer and sends
-  // max_tokens = min(output, 0.99 * context - used). context is the model's real window, input is my ceiling.
+  // limit: context — настоящее окно модели, input — мой потолок, от него считается порог компакции.
+  // max_tokens запроса — min(output, 0.99 * context − занято).
   "providers": {
     "jb_litellm": {
       "name": "JB LiteLLM",
@@ -160,10 +154,9 @@
       "settings": {
         "baseURL": "https://litellm.labs.jb.gg/v1",
         "apiKey": "{env:OPENCODE_JB_LITELLM_API_KEY}",
-        // opencode writes the 1 h cache itself and keeps a session warm for 12 hours after its last request
-        // (interval auto: a ping every 54 minutes; subagent sessions are not warmed). Only together with the
-        // submit_plan rules above. Without ttl the cache lives 5 minutes; warming is off by default.
-        // A service restart drops the schedule: a session is warmed again only after its next request.
+        // Кэш на час (без ttl — 5 минут) и подогрев: 12 часов после последнего запроса сессии opencode пингует
+        // её раз в 54 минуты (interval auto; сессии субагентов не греются). Работает только вместе с правилами
+        // submit_plan выше. Рестарт сервиса сбрасывает расписание до следующего запроса сессии.
         "cache": { "ttl": "1h", "warming": { "duration": "12 hours" } }
       },
       "models": {
@@ -285,9 +278,9 @@
         "url": "https://jetbrains-be.glean.com/mcp/default"
       },
       "figma": {
-        // Off by default: six tool schemas + server instructions add ~9.7k tokens to every build/plan/general/ci
-        // request. Turn on when needed: /mcps in the TUI. The switch is kept by the service for the current
-        // directory until the service restarts. Toggling mid-session rewrites that session's cache once.
+        // Выключена: шесть схем и инструкции сервера добавляют ~9,7k токенов в каждый запрос build, plan,
+        // general и ci. Включить: /mcps в TUI — для текущего каталога, до рестарта сервиса. Переключение
+        // посреди сессии один раз переписывает её кэш.
         "disabled": true,
         "codemode": false,
         "type": "remote",
