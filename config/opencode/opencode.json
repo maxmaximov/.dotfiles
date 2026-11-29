@@ -18,11 +18,10 @@
   // buffer: автокомпакция начинается на limit.input минус buffer — 380k у opus и fable, 250k у sol.
   //   По умолчанию 15% окна.
   // keep.tokens: хвост разговора, который остаётся рядом с итогом как есть. По умолчанию 15000.
-  // background: при true (по умолчанию) итог пишется заранее, примерно за 60k токенов до порога, и на пороге
-  //   подставляется готовым. Неиспользованный итог оплачен. Выключено, пока не измерено: итог у меня пишет
-  //   sol (agents.compaction) и кэш сессии не читает.
+  // Фоновая компакция включена (background, по умолчанию true): итог пишется заранее, примерно за 60k токенов
+  //   до порога, и на пороге подставляется готовым. Неиспользованный итог оплачен.
+  // Итог пишет модель сессии и читает её кэш; другую модель задаёт agents.compaction.model.
   "compaction": {
-    "background": false,
     "buffer": 20000,
     "keep": {
       "tokens": 40000
@@ -41,14 +40,6 @@
   "permissions": [
     { "action": "teamcity_*", "resource": "*", "effect": "deny" },
     { "action": "external_directory", "resource": "*", "effect": "allow" },
-    // Code Mode выключен. По умолчанию opencode прячет MCP-тулы за одним тулом execute: модель пишет JavaScript,
-    // который их вызывает, и промежуточные результаты в контекст не попадают. Здесь каждый MCP-тул — обычный
-    // вызов со своей схемой в каждом запросе: `codemode: false` у всех серверов ниже и это правило.
-    // Включить: убрать правило и `codemode: false`. Влияние на цену и надёжность вызовов не измерено.
-    // Без execute собственные тулы opencode тоже идут обычными тулами: automation_* (промпт, скрипт или
-    // команда по расписанию или по событию MCP) и opencode_* (сессии, worktree, модели, ресурсы MCP).
-    // Они открыты всем агентам, кроме explore; спрятать — правилом deny на automation_* или opencode_*.
-    { "action": "execute", "resource": "*", "effect": "deny" },
     // submit_plan (plannotator) — только агенту plan: там его разрешает правило в agents.plan. У build тул
     // прячет хук plannotator, но для итога компакции и пинга подогрева хук не срабатывает: лишний тул меняет
     // список тулов, и запрос промахивается мимо кэша сессии. Подогрев после одного промаха прекращается.
@@ -106,9 +97,6 @@
       ]
     },
     "general": {
-      "model": "jb_litellm/openai/gpt-6.2-sol"
-    },
-    "compaction": {
       "model": "jb_litellm/openai/gpt-6.2-sol"
     },
     "plan": {
@@ -181,11 +169,13 @@
       }
     }
   },
+  // Code Mode включён (по умолчанию): тулы MCP-серверов спрятаны за одним тулом execute — модель пишет
+  // JavaScript, который их вызывает, и промежуточные результаты в контекст не попадают.
+  // Вернуть серверу отдельные схемы тулов — `"codemode": false` у него.
   "mcp": {
     "servers": {
       "youtrack": {
         "disabled": false,
-        "codemode": false,
         "type": "remote",
         "url": "https://youtrack.jetbrains.com/mcp",
         "headers": {
@@ -194,7 +184,6 @@
       },
       "teamcity": {
         "disabled": false,
-        "codemode": false,
         "type": "local",
         "command": [
           "npx",
@@ -209,7 +198,6 @@
       },
       "github": {
         "disabled": true,
-        "codemode": false,
         "type": "local",
         "command": [
           "npx",
@@ -222,7 +210,6 @@
       },
       "playwright": {
         "disabled": true,
-        "codemode": false,
         "type": "local",
         "command": [
           "npx",
@@ -231,7 +218,6 @@
       },
       "context7": {
         "disabled": true,
-        "codemode": false,
         "type": "remote",
         "url": "https://mcp.context7.com/mcp",
         "headers": {
@@ -240,7 +226,6 @@
       },
       "mise": {
         "disabled": true,
-        "codemode": false,
         "type": "local",
         "command": [
           "mise",
@@ -252,7 +237,6 @@
       },
       "chrome-devtools": {
         "disabled": false,
-        "codemode": false,
         "type": "local",
         "command": [
           "npx",
@@ -262,7 +246,6 @@
       },
       "agentation": {
         "disabled": true,
-        "codemode": false,
         "type": "local",
         "command": [
           "npx",
@@ -273,7 +256,6 @@
       },
       "glean": {
         "disabled": true,
-        "codemode": false,
         "type": "remote",
         "url": "https://jetbrains-be.glean.com/mcp/default"
       },
@@ -282,7 +264,6 @@
         // general и ci. Включить: /mcps в TUI — для текущего каталога, до рестарта сервиса. Переключение
         // посреди сессии один раз переписывает её кэш.
         "disabled": true,
-        "codemode": false,
         "type": "remote",
         "url": "https://mcp.figma.com/mcp"
       }
