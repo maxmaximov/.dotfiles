@@ -18,10 +18,11 @@
   // buffer: автокомпакция начинается на limit.input минус buffer — 380k у opus и fable, 250k у sol.
   //   По умолчанию 15% окна.
   // keep.tokens: хвост разговора, который остаётся рядом с итогом как есть. По умолчанию 15000.
-  // Фоновая компакция включена (background, по умолчанию true): итог пишется заранее, примерно за 60k токенов
-  //   до порога, и на пороге подставляется готовым. Неиспользованный итог оплачен.
+  // background (по умолчанию true): итог пишется заранее, примерно за 60k токенов до порога, и на пороге
+  //   подставляется готовым. Неиспользованный итог оплачен.
   // Итог пишет модель сессии и читает её кэш; другую модель задаёт agents.compaction.model.
   "compaction": {
+    "background": true,
     "buffer": 20000,
     "keep": {
       "tokens": 40000
@@ -40,6 +41,9 @@
   "permissions": [
     { "action": "teamcity_*", "resource": "*", "effect": "deny" },
     { "action": "external_directory", "resource": "*", "effect": "allow" },
+    // execute — тул Code Mode (см. mcp). Общее правило действует после собственного "*": "deny" у explore,
+    // title и summary, поэтому у них execute закрыт в agents.
+    { "action": "execute", "resource": "*", "effect": "allow" },
     // submit_plan (plannotator) — только агенту plan: там его разрешает правило в agents.plan. У build тул
     // прячет хук plannotator, но для итога компакции и пинга подогрева хук не срабатывает: лишний тул меняет
     // список тулов, и запрос промахивается мимо кэша сессии. Подогрев после одного промаха прекращается.
@@ -90,10 +94,12 @@
   "agents": {
     "explore": {
       "model": "jb_litellm/openai/gpt-6.2-sol",
-      // Общие правила применяются после собственного "*": "deny" у explore, поэтому скиллы и Figma закрыты здесь
+      // Общие правила применяются после собственного "*": "deny" у explore, поэтому скиллы, Figma и execute
+      // закрыты здесь
       "permissions": [
         { "action": "skill", "resource": "*", "effect": "deny" },
-        { "action": "figma_*", "resource": "*", "effect": "deny" }
+        { "action": "figma_*", "resource": "*", "effect": "deny" },
+        { "action": "execute", "resource": "*", "effect": "deny" }
       ]
     },
     "general": {
@@ -106,7 +112,15 @@
     },
     // заголовки сессий
     "title": {
-      "model": "jb_litellm/openai/gpt-6.2-sol"
+      "model": "jb_litellm/openai/gpt-6.2-sol",
+      "permissions": [
+        { "action": "execute", "resource": "*", "effect": "deny" }
+      ]
+    },
+    "summary": {
+      "permissions": [
+        { "action": "execute", "resource": "*", "effect": "deny" }
+      ]
     }
   },
   // limit: context — настоящее окно модели, input — мой потолок, от него считается порог компакции.
@@ -169,13 +183,14 @@
       }
     }
   },
-  // Code Mode включён (по умолчанию): тулы MCP-серверов спрятаны за одним тулом execute — модель пишет
+  // Code Mode (codemode, по умолчанию true): тулы сервера спрятаны за одним тулом execute — модель пишет
   // JavaScript, который их вызывает, и промежуточные результаты в контекст не попадают.
-  // Вернуть серверу отдельные схемы тулов — `"codemode": false` у него.
+  // С false сервер отдаёт отдельные схемы тулов в каждый запрос.
   "mcp": {
     "servers": {
       "youtrack": {
         "disabled": false,
+        "codemode": true,
         "type": "remote",
         "url": "https://youtrack.jetbrains.com/mcp",
         "headers": {
@@ -184,6 +199,7 @@
       },
       "teamcity": {
         "disabled": false,
+        "codemode": true,
         "type": "local",
         "command": [
           "npx",
@@ -198,6 +214,7 @@
       },
       "github": {
         "disabled": true,
+        "codemode": true,
         "type": "local",
         "command": [
           "npx",
@@ -210,6 +227,7 @@
       },
       "playwright": {
         "disabled": true,
+        "codemode": true,
         "type": "local",
         "command": [
           "npx",
@@ -218,6 +236,7 @@
       },
       "context7": {
         "disabled": true,
+        "codemode": true,
         "type": "remote",
         "url": "https://mcp.context7.com/mcp",
         "headers": {
@@ -226,6 +245,7 @@
       },
       "mise": {
         "disabled": true,
+        "codemode": true,
         "type": "local",
         "command": [
           "mise",
@@ -237,6 +257,7 @@
       },
       "chrome-devtools": {
         "disabled": false,
+        "codemode": true,
         "type": "local",
         "command": [
           "npx",
@@ -246,6 +267,7 @@
       },
       "agentation": {
         "disabled": true,
+        "codemode": true,
         "type": "local",
         "command": [
           "npx",
@@ -256,6 +278,7 @@
       },
       "glean": {
         "disabled": true,
+        "codemode": true,
         "type": "remote",
         "url": "https://jetbrains-be.glean.com/mcp/default"
       },
@@ -264,6 +287,7 @@
         // general и ci. Включить: /mcps в TUI — для текущего каталога, до рестарта сервиса. Переключение
         // посреди сессии один раз переписывает её кэш.
         "disabled": true,
+        "codemode": true,
         "type": "remote",
         "url": "https://mcp.figma.com/mcp"
       }
