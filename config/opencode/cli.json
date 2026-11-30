@@ -15,6 +15,11 @@
     "verbosity": "low"
   },
   "animations": true,
+  "keybinds": {
+    "session.tab.previous": "shift+left,ctrl+shift+tab,alt+up",
+    "session.tab.next": "shift+right,ctrl+tab,alt+down",
+    "session.new": "ctrl+n,<leader>n"
+  },
   "plugins": [
     {
       "package": "./litellm-budget",
