@@ -21,6 +21,37 @@ export function resolveApiKey(apiKey, env) {
   return typeof key === 'string' && key.trim() ? key.trim() : null;
 }
 
+// Provider settings kept in memory. `read` asks opencode for them. The returned function asks only when `fresh` is
+// true; otherwise it gives what the last reading gave: null before the first one, after one that found nothing and
+// after one that failed.
+export function settingsMemory(read) {
+  let settings = null;
+  return async (fresh) => {
+    if (!fresh) return settings;
+    settings = null;
+    settings = await read();
+    return settings;
+  };
+}
+
+// What an attempt to refresh does, or null for nothing. `ask`: the provider settings are read from opencode rather
+// than taken from memory. `request`: LiteLLM is asked. It depends on the trigger and on whether the gap since the
+// last request to LiteLLM has passed:
+//   settings  the plugin has loaded or opencode says that the providers have changed, so the settings are read anyway;
+//   turn      a turn has ended, so opencode has the directory loaded and can be asked;
+//   timer     opencode may have unloaded an idle directory and asking would load it again, so it is never asked.
+export function attemptPlan(trigger, gapPassed) {
+  if (!gapPassed) return trigger === 'settings' ? { ask: true, request: false } : null;
+  return { ask: trigger !== 'timer', request: true };
+}
+
+const TRIGGERS = ['timer', 'turn', 'settings'];
+
+// Of two triggers, the one whose attempt does more. `a` may be null.
+export function strongerTrigger(a, b) {
+  return TRIGGERS.indexOf(a) > TRIGGERS.indexOf(b) ? a : b;
+}
+
 const DURATION = /^([1-9]\d*)(mo|d)$/;
 
 // LiteLLM keeps times in UTC, so a time without a zone is read as UTC rather than local time.

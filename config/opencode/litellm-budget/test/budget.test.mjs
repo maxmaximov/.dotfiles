@@ -178,3 +178,67 @@ test('budgetLines shows dates in the given zone and the month of the period in U
   assert.deepEqual([over[0].text, over.at(-1).text], ['LiteLLM budget · October', 'Runs out ≈ Oct 25']);
   assert.equal(linesFor({ spend: 1003.7 }, { timeZone }).at(-1).text, 'Budget exhausted · resets Oct 31');
 });
+
+// What opencode is asked: `answers` are given in turn, an Error is thrown; `calls` counts the requests.
+function reader(...answers) {
+  const read = async () => {
+    const answer = answers[read.calls++];
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+  read.calls = 0;
+  return read;
+}
+const SETTINGS = { url: 'https://llm.example/user/info', key: 'sk-test' };
+
+test('settingsMemory asks opencode only for a fresh reading and remembers what it gave', async () => {
+  const read = reader(SETTINGS);
+  const settings = budget.settingsMemory(read);
+  assert.equal(await settings(false), null);
+  assert.equal(read.calls, 0);
+  assert.equal(await settings(true), SETTINGS);
+  assert.equal(await settings(false), SETTINGS);
+  assert.equal(read.calls, 1);
+});
+
+test('settingsMemory takes the latest reading', async () => {
+  const later = { ...SETTINGS, key: 'sk-test-later' };
+  const settings = budget.settingsMemory(reader(SETTINGS, later));
+  await settings(true);
+  assert.equal(await settings(true), later);
+  assert.equal(await settings(false), later);
+});
+
+test('settingsMemory forgets the settings when a reading fails', async () => {
+  const settings = budget.settingsMemory(reader(SETTINGS, new Error('provider not found')));
+  await settings(true);
+  await assert.rejects(settings(true), /provider not found/);
+  assert.equal(await settings(false), null);
+});
+
+test('settingsMemory forgets the settings when a reading finds no providers', async () => {
+  const settings = budget.settingsMemory(reader(SETTINGS, null));
+  await settings(true);
+  assert.equal(await settings(true), null);
+  assert.equal(await settings(false), null);
+});
+
+test('attemptPlan lets only the timer do without asking opencode for the settings', () => {
+  assert.deepEqual(budget.attemptPlan('settings', true), { ask: true, request: true });
+  assert.deepEqual(budget.attemptPlan('turn', true), { ask: true, request: true });
+  assert.deepEqual(budget.attemptPlan('timer', true), { ask: false, request: true });
+});
+
+test('attemptPlan inside the gap only reads changed settings and makes no request', () => {
+  assert.deepEqual(budget.attemptPlan('settings', false), { ask: true, request: false });
+  assert.equal(budget.attemptPlan('turn', false), null);
+  assert.equal(budget.attemptPlan('timer', false), null);
+});
+
+test('strongerTrigger keeps the trigger that asks for more', () => {
+  assert.equal(budget.strongerTrigger(null, 'timer'), 'timer');
+  assert.equal(budget.strongerTrigger('timer', 'turn'), 'turn');
+  assert.equal(budget.strongerTrigger('settings', 'turn'), 'settings');
+  assert.equal(budget.strongerTrigger('turn', 'timer'), 'turn');
+  assert.equal(budget.strongerTrigger('settings', 'settings'), 'settings');
+});

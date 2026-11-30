@@ -4,7 +4,7 @@
 // lib/budget.mjs.
 import { Plugin } from '@opencode/plugin/tui';
 import { createSignal, For } from 'solid-js';
-import { budgetLines, parseUserInfo, resolveApiKey, userInfoUrl } from './lib/budget.mjs';
+import { attemptPlan, budgetLines, parseUserInfo, resolveApiKey, settingsMemory, strongerTrigger, userInfoUrl } from './lib/budget.mjs';
 
 const MIN_GAP_MS = 5 * 60_000;
 const TIMER_MS = 15 * 60_000;
@@ -37,7 +37,8 @@ export default Plugin.define({
     const [now, setNow] = createSignal(Date.now());
     const disposed = new AbortController();
     let busy = false;
-    let again = false;
+    // The trigger of the attempt that follows the current one, or null.
+    let queued = null;
 
     // One call to opencode or to LiteLLM: it ends with the plugin or after TIMEOUT_MS, whichever comes first.
     async function limited(name, run) {
@@ -50,9 +51,9 @@ export default Plugin.define({
       }
     }
 
-    // Where to ask and with which key: read before every request. Null while opencode has not loaded the providers
-    // of a directory that it has just opened: it sends `provider.updated` when it has.
-    async function providerSettings() {
+    // Where to ask and with which key, as opencode has them. Null while opencode has not loaded the providers of
+    // a directory that it has just opened: it sends `provider.updated` when it has.
+    async function readSettings() {
       const location = context.location ?? context.data.location.default();
       const { data: providers } = await limited('provider lookup', (signal) =>
         context.client.provider.list({ location: { directory: location.directory } }, { signal }),
@@ -67,6 +68,8 @@ export default Plugin.define({
       const url = reworded(() => userInfoUrl(baseURL), `provider ${providerID} has a baseURL that is not an http(s) URL`);
       return { url, key };
     }
+    // The last reading, in the memory of this plugin only: the timer asks LiteLLM without asking opencode.
+    const settings = settingsMemory(readSettings);
 
     async function fetchUserInfo({ url, key }) {
       const text = await limited('request', async (signal) => {
@@ -83,22 +86,24 @@ export default Plugin.define({
     // that ends before the request does not start that gap, and a trigger that comes during an attempt is followed
     // by one more attempt, which asks if the gap allows. Both are for a directory that opencode has just opened:
     // `provider.updated` comes a moment later, maybe while the attempt that found no providers is still on its way.
-    async function refresh() {
+    // What each trigger does is in `attemptPlan`.
+    async function refresh(trigger) {
       if (disposed.signal.aborted) return;
       if (busy) {
-        again = true;
+        queued = strongerTrigger(queued, trigger);
         return;
       }
-      if (performance.now() - throttle.lastRequest < MIN_GAP_MS) return;
+      const plan = attemptPlan(trigger, performance.now() - throttle.lastRequest >= MIN_GAP_MS);
+      if (!plan) return;
       busy = true;
-      again = false;
+      queued = null;
       try {
-        const settings = await providerSettings();
-        if (!settings || disposed.signal.aborted) return;
+        const current = await settings(plan.ask);
+        if (!current || !plan.request || disposed.signal.aborted) return;
         updateThrottle((draft) => {
           draft.lastRequest = performance.now();
         });
-        const info = await fetchUserInfo(settings);
+        const info = await fetchUserInfo(current);
         if (disposed.signal.aborted) return;
         await updateStored((draft) => {
           draft.last = { info, fetchedAt: Date.now() };
@@ -111,14 +116,17 @@ export default Plugin.define({
       } finally {
         busy = false;
         setNow(Date.now());
-        if (again) void refresh();
+        if (queued) void refresh(queued);
       }
     }
 
     // The host does not drop these subscriptions when the plugin is unloaded: the cleanup below does.
-    const unsubscribe = ([...TURN_END, 'provider.updated'] as const).map((type) => context.data.on(type, () => void refresh()));
-    const timer = setInterval(() => void refresh(), TIMER_MS);
-    void refresh();
+    const unsubscribe = [
+      ...TURN_END.map((type) => context.data.on(type, () => void refresh('turn'))),
+      context.data.on('provider.updated', () => void refresh('settings')),
+    ];
+    const timer = setInterval(() => void refresh('timer'), TIMER_MS);
+    void refresh('settings');
 
     const removeSlot = context.ui.slot({
       prepend: 'sidebar.content', // the first block of the sidebar, above the built-in sections
