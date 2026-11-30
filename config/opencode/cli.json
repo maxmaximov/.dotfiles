@@ -18,7 +18,25 @@
   "keybinds": {
     "session.tab.previous": "shift+left,ctrl+shift+tab,alt+up",
     "session.tab.next": "shift+right,ctrl+tab,alt+down",
-    "session.new": "ctrl+n,<leader>n"
+    "session.tab.close": "ctrl+w,<leader>w,<leader>ц",
+    "session.new": "ctrl+n,<leader>n,<leader>т",
+    "session.list": "<leader>l,<leader>д",
+    "session.sidebar.toggle": "<leader>b,<leader>и",
+    "session.compact": "<leader>c,<leader>с",
+    "session.timeline": "<leader>g,<leader>п",
+    "session.find": "<leader>f,super+f,<leader>а",
+    "session.export": "<leader>x,<leader>ч",
+    "session.undo": "<leader>u,<leader>г",
+    "session.redo": "<leader>r,<leader>к",
+    "session.queued_prompts": "<leader>q,<leader>й",
+    "messages.copy": "<leader>y,<leader>н",
+    "model.list": "<leader>m,<leader>ь",
+    "agent.list": "<leader>a,<leader>ф",
+    "opencode.status": "<leader>s,<leader>ы",
+    "terminal.toggle": "<leader>t,<leader>е",
+    "prompt.editor": "<leader>e,<leader>у",
+    "prompt.images.view": "<leader>i,<leader>ш",
+    "app.exit": "ctrl+c,ctrl+d,<leader>q,<leader>й"
   },
   "plugins": [
     {
