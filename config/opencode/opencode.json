@@ -8,7 +8,7 @@
   "plugins": [
     "opencode-mobile-notifications"
   ],
-  "model": "jb_litellm_anthropic/anthropic/claude-opus-5-5",
+  "model": "jb_litellm/gemini-4-neon",
   // Прячет модели провайдеров, которых opencode подключает сам
   "policies": [
     { "action": "provider.use", "resource": "opencode", "effect": "deny" },
