@@ -5,11 +5,171 @@
       "source": "vercel-labs/agent-browser",
       "sourceType": "github",
       "sourceUrl": "https://github.com/vercel-labs/agent-browser.git",
+      "commit": "f70fe8d918b364ad735d5535c853893d15d32cdb",
       "skillPath": "skills/agent-browser/SKILL.md",
-      "skillFolderHash": "8a7c2d2d628e69f3ebd51e15255917bedb264201",
-      "pluginName": "agent-browser",
-      "installedAt": "2026-04-02T19:16:09.892Z",
-      "updatedAt": "2026-04-02T19:16:09.892Z"
+      "skillFolderHash": "d75a393c9a371295c6d6be46c34938e76ef21184",
+      "installedAt": "2026-11-30T21:20:50.475Z",
+      "updatedAt": "2026-11-30T21:20:50.475Z"
+    },
+    "glean-cli": {
+      "source": "gleanwork/glean-cli",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/gleanwork/glean-cli.git",
+      "commit": "756a69bef21e49d7037fc92ab5a27d965c0f4dc2",
+      "skillPath": "skills/glean-cli/SKILL.md",
+      "skillFolderHash": "0983c748aa9481b99048471f8eb7035c07eed6fb",
+      "installedAt": "2026-11-30T21:20:52.077Z",
+      "updatedAt": "2026-11-30T21:20:52.077Z"
+    },
+    "brainstorming": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/brainstorming/SKILL.md",
+      "skillFolderHash": "ebd5b1afb600976b12a4c07fedd9c408c1e82f97",
+      "installedAt": "2026-11-30T21:20:53.538Z",
+      "updatedAt": "2026-11-30T21:20:53.538Z"
+    },
+    "diagnosing-superpowers": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/diagnosing-superpowers/SKILL.md",
+      "skillFolderHash": "effb02c345170011be4470c73b99530de43182a7",
+      "installedAt": "2026-11-30T21:20:53.540Z",
+      "updatedAt": "2026-11-30T21:20:53.540Z"
+    },
+    "dispatching-parallel-agents": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/dispatching-parallel-agents/SKILL.md",
+      "skillFolderHash": "15697cb0726c26a66bff737494e8b5266667ba0c",
+      "installedAt": "2026-11-30T21:20:53.540Z",
+      "updatedAt": "2026-11-30T21:20:53.540Z"
+    },
+    "executing-plans": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/executing-plans/SKILL.md",
+      "skillFolderHash": "3a8438d91d9340747ffd985fdbcfe7238d6e1e57",
+      "installedAt": "2026-11-30T21:20:53.541Z",
+      "updatedAt": "2026-11-30T21:20:53.541Z"
+    },
+    "finishing-a-development-branch": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/finishing-a-development-branch/SKILL.md",
+      "skillFolderHash": "3b1205aa5038c71946077dd63b9e71b447729e70",
+      "installedAt": "2026-11-30T21:20:53.541Z",
+      "updatedAt": "2026-11-30T21:20:53.541Z"
+    },
+    "receiving-code-review": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/receiving-code-review/SKILL.md",
+      "skillFolderHash": "b5e154fc3ec7a6a0b1e710eebacc2168620cc428",
+      "installedAt": "2026-11-30T21:20:53.541Z",
+      "updatedAt": "2026-11-30T21:20:53.541Z"
+    },
+    "requesting-code-review": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/requesting-code-review/SKILL.md",
+      "skillFolderHash": "f4a6749898702895ea4fd57c7f186cf43205b99a",
+      "installedAt": "2026-11-30T21:20:53.542Z",
+      "updatedAt": "2026-11-30T21:20:53.542Z"
+    },
+    "subagent-driven-development": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/subagent-driven-development/SKILL.md",
+      "skillFolderHash": "c04a61186680d4cfc6784136d0421cd4abcfb40c",
+      "installedAt": "2026-11-30T21:20:53.542Z",
+      "updatedAt": "2026-11-30T21:20:53.542Z"
+    },
+    "systematic-debugging": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/systematic-debugging/SKILL.md",
+      "skillFolderHash": "774f23e27e35cb0a89ede39156e7b079fbb84190",
+      "installedAt": "2026-11-30T21:20:53.543Z",
+      "updatedAt": "2026-11-30T21:20:53.543Z"
+    },
+    "test-driven-development": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/test-driven-development/SKILL.md",
+      "skillFolderHash": "847144cf0824095922c0d4875648b9fa74877e1a",
+      "installedAt": "2026-11-30T21:20:53.543Z",
+      "updatedAt": "2026-11-30T21:20:53.543Z"
+    },
+    "using-git-worktrees": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/using-git-worktrees/SKILL.md",
+      "skillFolderHash": "d2b8357b922667a091bfe967840abf5ae84ce99c",
+      "installedAt": "2026-11-30T21:20:53.544Z",
+      "updatedAt": "2026-11-30T21:20:53.544Z"
+    },
+    "using-superpowers": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/using-superpowers/SKILL.md",
+      "skillFolderHash": "4c777432715fe58984d212a36aedc6a18472e512",
+      "installedAt": "2026-11-30T21:20:53.544Z",
+      "updatedAt": "2026-11-30T21:20:53.544Z"
+    },
+    "verification-before-completion": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/verification-before-completion/SKILL.md",
+      "skillFolderHash": "a4cb0b69aaefeab540947a7f1642bdaad810e37a",
+      "installedAt": "2026-11-30T21:20:53.544Z",
+      "updatedAt": "2026-11-30T21:20:53.544Z"
+    },
+    "writing-plans": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/writing-plans/SKILL.md",
+      "skillFolderHash": "cc97fa00eb2ccd4f283e34eb2ba06a48e1e679f7",
+      "installedAt": "2026-11-30T21:20:53.545Z",
+      "updatedAt": "2026-11-30T21:20:53.545Z"
+    },
+    "writing-skills": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/obra/superpowers.git",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "skillPath": "skills/writing-skills/SKILL.md",
+      "skillFolderHash": "660ede63b84ce5d07ef28cccc2973165e2ca06e2",
+      "installedAt": "2026-11-30T21:20:53.545Z",
+      "updatedAt": "2026-11-30T21:20:53.545Z"
     }
   },
   "dismissed": {

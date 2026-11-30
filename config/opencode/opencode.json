@@ -6,7 +6,6 @@
     "~/wiki/AGENTS.md"
   ],
   "plugins": [
-    "superpowers@git+https://github.com/obra/superpowers.git#v7.0.2",
     { "package": "@plannotator/opencode@0.29.0", "options": { "workflow": "plan-agent" } }
   ],
   "model": "jb_litellm_anthropic/anthropic/claude-opus-5-5",
@@ -65,7 +64,8 @@
     { "action": "skill", "resource": "*", "effect": "ask" },
     // встроенный
     { "action": "skill", "resource": "opencode", "effect": "allow" },
-    // superpowers v7.0.2
+    // ~/.agents/skills: ставит и обновляет CLI skills, список установленного — config/skills/skill-lock.json.
+    // superpowers
     { "action": "skill", "resource": "brainstorming", "effect": "allow" },
     { "action": "skill", "resource": "diagnosing-superpowers", "effect": "allow" },
     { "action": "skill", "resource": "dispatching-parallel-agents", "effect": "allow" },
@@ -81,8 +81,10 @@
     { "action": "skill", "resource": "verification-before-completion", "effect": "allow" },
     { "action": "skill", "resource": "writing-plans", "effect": "allow" },
     { "action": "skill", "resource": "writing-skills", "effect": "allow" },
-    // ~/.config/opencode/skills (agent-browser есть и в репозиториях youtrack и jcp-hub)
+    // agent-browser есть и в репозиториях youtrack и jcp-hub
     { "action": "skill", "resource": "agent-browser", "effect": "allow" },
+    { "action": "skill", "resource": "glean-cli", "effect": "allow" },
+    // ~/.config/opencode/skills: заглушки, руководство печатает сам CLI
     { "action": "skill", "resource": "teamcity-cli", "effect": "allow" },
     { "action": "skill", "resource": "youtrack-cli", "effect": "allow" },
     // репозиторий youtrack: .agents/skills
