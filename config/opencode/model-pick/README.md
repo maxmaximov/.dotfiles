@@ -17,7 +17,7 @@
 ## Запуск
 
 ```sh
-npm install                 # один раз: jsonc-parser
+npm ci                      # jsonc-parser; ставит и ./install (dotbot)
 npm test
 node pick.mjs --dry-run     # всё посчитать и показать diff; ничего не пишет
 node pick.mjs

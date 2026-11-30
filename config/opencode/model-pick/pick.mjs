@@ -9,11 +9,19 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyChanges, readRoles } from './lib/config.mjs';
-import { collapseModels, parseRows, validateRows } from './lib/leaderboard.mjs';
-import { buildModelBlock, findTemplate, infoById, LITELLM_ORIGIN, matchLitellmId, PROVIDER_BY_CREATOR, probeRequest } from './lib/litellm.mjs';
-import { brokenResult, commitMessage, composeResult, isoWeek, shouldSkip, SOURCE_URL } from './lib/report.mjs';
-import { pickMain, pickSimple } from './lib/rules.mjs';
+
+// lib/ is loaded inside the run, so that a missing `npm install` is reported like any other failure.
+let applyChanges, readRoles, collapseModels, parseRows, validateRows, buildModelBlock, findTemplate, infoById,
+  LITELLM_ORIGIN, matchLitellmId, PROVIDER_BY_CREATOR, probeRequest, brokenResult, commitMessage, composeResult,
+  isoWeek, shouldSkip, SOURCE_URL, pickMain, pickSimple;
+
+async function loadLib() {
+  ({ applyChanges, readRoles } = await import('./lib/config.mjs'));
+  ({ collapseModels, parseRows, validateRows } = await import('./lib/leaderboard.mjs'));
+  ({ buildModelBlock, findTemplate, infoById, LITELLM_ORIGIN, matchLitellmId, PROVIDER_BY_CREATOR, probeRequest } = await import('./lib/litellm.mjs'));
+  ({ brokenResult, commitMessage, composeResult, isoWeek, shouldSkip, SOURCE_URL } = await import('./lib/report.mjs'));
+  ({ pickMain, pickSimple } = await import('./lib/rules.mjs'));
+}
 
 const TIMEOUT_MS = 30_000;
 const BRANCH = 'master';
@@ -124,10 +132,20 @@ async function run() {
         process.stderr.write(diff.stdout);
       }
     } else {
-      writeFileSync(configPath, updated);
       const { subject, body } = commitMessage(outcomes);
-      git('add', '--', configPath);
-      git('commit', '-q', '-m', subject, '-m', body, '--', configPath);
+      writeFileSync(configPath, updated);
+      try {
+        git('add', '--', configPath);
+        git('commit', '-q', '-m', subject, '-m', body, '--', configPath);
+      } catch (error) {
+        // An uncommitted switch would stop every later run at the dirty-file check: put the file back.
+        writeFileSync(configPath, text);
+        try {
+          git('reset', '-q', '--', configPath);
+        } catch {}
+        const reason = String(error.stderr ?? '').trim().split('\n')[0] || 'git commit завершился с ошибкой';
+        return brokenResult(`коммит не удался, opencode.json оставлен как был: ${reason}`);
+      }
     }
   }
 
@@ -140,8 +158,16 @@ async function run() {
 
 let result;
 try {
-  result = await run();
+  await loadLib();
 } catch (error) {
-  result = brokenResult(error.message);
+  const reason = error?.code === 'ERR_MODULE_NOT_FOUND' ? `нет зависимостей, выполни npm install в ${here}` : String(error?.message ?? error);
+  result = { status: 'broken', message: `Выбор моделей сломался: ${reason}` };
+}
+if (!result) {
+  try {
+    result = await run();
+  } catch (error) {
+    result = brokenResult(String(error?.message ?? error));
+  }
 }
 console.log(JSON.stringify(result));

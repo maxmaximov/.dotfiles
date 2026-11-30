@@ -78,4 +78,5 @@
     - [mise trust "$HOME/.dotfiles/config/mise", Trust dotfiles mise config]
     - [mise trust "$HOME/.config/mise", Trust linked mise config]
     - [mise exec -- corepack enable, Enable Corepack]
+    - [mise exec -- npm ci --prefix "$HOME/.dotfiles/config/opencode/model-pick", Install the weekly model pick dependencies]
     - [bash "$HOME/.dotfiles/osx.sh", Apply macOS settings]

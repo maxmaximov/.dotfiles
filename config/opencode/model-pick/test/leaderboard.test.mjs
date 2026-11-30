@@ -23,9 +23,9 @@ function row(overrides = {}) {
   };
 }
 
-// The page embeds its data as JSON inside a JS string, so every quote is escaped.
+// The page embeds its data as JSON inside a JS string, so every quote and backslash is escaped.
 function page(objects) {
-  const payload = JSON.stringify({ rows: objects }).replaceAll('"', '\\"');
+  const payload = JSON.stringify({ rows: objects }).replace(/["\\]/g, '\\$&');
   return `<html><script>self.__next_f.push([1,"${payload}"])</script></html>`;
 }
 
@@ -52,6 +52,22 @@ test('a row that names no model is kept but never becomes a model', () => {
   const { rows, error } = parseRows(page([row({ id: 'c'.repeat(32), model: null, agentRelease: null })]));
   assert.equal(error, null);
   assert.deepEqual(collapseModels(rows), []);
+});
+
+test('parseRows reads a row whose text has a quote in it', () => {
+  const { rows, error } = parseRows(page([row({ note: 'the "default" effort' })]));
+  assert.equal(error, null);
+  assert.equal(rows[0].slug, 'gpt-6-2-sol');
+});
+
+test('parseRows reports a row that does not parse instead of dropping it', () => {
+  const html = page([row()]).replace('\\"indexScore\\":0.5', '\\"indexScore\\":0.5,,');
+  assert.match(parseRows(html).error, /a{32}/);
+});
+
+test('an unscored row may have no price', () => {
+  const { error } = parseRows(page([row({ indexScore: null, mean: { costUsd: null } })]));
+  assert.equal(error, null);
 });
 
 test('parseRows reports a non-router row without mean', () => {

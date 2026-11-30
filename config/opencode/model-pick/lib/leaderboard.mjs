@@ -43,9 +43,10 @@ function toRow(raw) {
   };
   const expected = { slug: 'agentRelease.key', name: 'model.release.shortName', creator: 'modelCreators[0].slug', cost: 'mean.costUsd', agent: 'agentName', variant: 'model.name' };
   for (const [key, path] of Object.entries(expected)) {
-    // Models without a public API have no price.
+    // Models without a public API, and rows not benchmarked in full yet, have no price.
+    const priceless = base.isUnavailable || raw.indexScore === null || raw.indexScore === undefined;
     const ok = key === 'cost'
-      ? typeof fields.cost === 'number' || (base.isUnavailable && fields.cost === null)
+      ? typeof fields.cost === 'number' || (priceless && (fields.cost === null || fields.cost === undefined))
       : typeof fields[key] === 'string' && fields[key] !== '';
     if (!ok) throw new Error(`строка ${raw.id}: нет поля ${path}`);
   }
@@ -54,17 +55,23 @@ function toRow(raw) {
   return { ...base, ...fields, score: score ?? null };
 }
 
+// The JS-string escapes of the page undone: `\"` → `"` and `\\` → `\`, in one pass, so that a quote escaped inside
+// the JSON (`\\\"` on the page) stays escaped.
+export const unescapePage = (html) => html.replace(/\\(["\\])/g, '$1');
+
 export function parseRows(html) {
-  const text = html.replaceAll('\\"', '"');
+  const text = unescapePage(html);
   const rows = new Map();
+  const failed = new Set();
   try {
     for (const match of text.matchAll(ROW_START)) {
+      const id = match[0].slice(7, 39);
       const json = objectAt(text, match.index);
-      if (!json) continue;
       let raw;
       try {
         raw = JSON.parse(json);
       } catch {
+        failed.add(id);
         continue;
       }
       if (!rows.has(raw.id)) rows.set(raw.id, toRow(raw));
@@ -72,6 +79,9 @@ export function parseRows(html) {
   } catch (error) {
     return { rows: [], error: error.message };
   }
+  // A row is listed several times on the page; one copy that does not parse is fine if another one did.
+  const lost = [...failed].filter((id) => !rows.has(id));
+  if (lost.length) return { rows: [], error: `строки не разбираются: ${lost.join(', ')}` };
   if (rows.size === 0) return { rows: [], error: 'на странице нет строк рейтинга' };
   return { rows: [...rows.values()], error: null };
 }
