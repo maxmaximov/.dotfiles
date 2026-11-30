@@ -44,7 +44,7 @@ node pick.mjs
 ```js
 await tools.automation.create({
   name: 'Еженедельный выбор моделей',
-  trigger: { type: 'cron', cron: '0 10 * * *', tz: 'Europe/Amsterdam' },
+  trigger: { type: 'cron', cron: '0 0 * * *', tz: 'Europe/Amsterdam' },
   action: {
     type: 'prompt',
     prompt: 'Запусти `node ~/.dotfiles/config/opencode/model-pick/pick.mjs` и прочитай последнюю строку вывода — это JSON {status, message}. Если status = skipped, ответь «ок» и больше ничего не делай. Иначе вызови notify_phone с заголовком «Модели opencode» и телом message (до 300 символов; если длиннее — сократи, сохранив названия моделей) и ответь одной строкой.',
