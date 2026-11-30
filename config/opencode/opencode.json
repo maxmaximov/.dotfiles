@@ -263,7 +263,10 @@
         "command": [
           "npx",
           "-y",
-          "chrome-devtools-mcp@latest"
+          "chrome-devtools-mcp@latest",
+          // Временный профиль на каждый сервер: без него серверы разных каталогов делят один профиль
+          // и падают с «browser is already running». Вход на стенды не сохраняется.
+          "--isolated"
         ]
       },
       "agentation": {
