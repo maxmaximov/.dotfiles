@@ -1,8 +1,10 @@
 // lib/litellm.mjs
 // LiteLLM side of the pick: which LiteLLM id a leaderboard model has, the opencode config block for a model that is
-// not in the config yet, and the request that checks it answers. Pure: no network.
+// not in the config yet, its effort levels, and the requests that check it answers. Pure: no network.
 
 export const LITELLM_ORIGIN = 'https://litellm.labs.jb.gg';
+// The catalog opencode itself reads; it lists each model's effort levels.
+export const MODELS_DEV_URL = 'https://models.dev/api.json';
 
 export const PROVIDER_BY_CREATOR = { anthropic: 'jb_litellm_anthropic', openai: 'jb_litellm', google: 'jb_litellm' };
 
@@ -14,8 +16,6 @@ const accepts = {
   openai: (id) => id.startsWith('openai/'),
   google: (id) => !id.includes('/'),
 };
-
-const TEMPLATE_PREFIX = { anthropic: 'anthropic/', openai: 'openai/', google: 'gemini-' };
 
 const normalize = (id) => id.slice(id.lastIndexOf('/') + 1).toLowerCase().replaceAll('.', '-');
 
@@ -38,16 +38,27 @@ export function infoById(response) {
   return result;
 }
 
-export function findTemplate(providerModels, creator) {
-  const prefix = TEMPLATE_PREFIX[creator];
-  const ids = Object.keys(providerModels ?? {}).filter((id) => prefix && id.startsWith(prefix));
-  return ids.length ? providerModels[ids.at(-1)] : null;
+// `GET /v1/models` answer → ids. An empty list means LiteLLM is broken, not that every model is gone.
+export function modelIds(response) {
+  const ids = (response?.data ?? []).map((m) => m.id).filter((id) => typeof id === 'string');
+  if (ids.length === 0) throw new Error('LiteLLM вернул пустой список моделей');
+  return ids;
+}
+
+// Effort levels models.dev lists for the model, or null if it lists none. The models.dev id is the LiteLLM id
+// without its creator prefix.
+export function effortCandidates(modelsDev, creator, modelId) {
+  const id = modelId.slice(modelId.lastIndexOf('/') + 1);
+  const options = modelsDev?.[creator]?.models?.[id]?.reasoning_options ?? [];
+  const effort = options.find((o) => o.type === 'effort')?.values;
+  return Array.isArray(effort) && effort.length ? effort : null;
 }
 
 // $ per token → $ per 1M tokens, without float noise such as 0.15000000000000002.
 const perMillion = (value) => Number((value * 1e6).toPrecision(6));
 
-export function buildModelBlock({ name, info, template, creator }) {
+// `efforts`: the levels that work for this model (models.dev ∩ accepted by LiteLLM), or null when unknown.
+export function buildModelBlock({ name, info, creator, efforts }) {
   const required = ['max_input_tokens', 'max_output_tokens', 'input_cost_per_token', 'output_cost_per_token'];
   const missing = required.filter((key) => typeof info?.[key] !== 'number');
   if (missing.length) throw new Error(`${name}: в LiteLLM нет ${missing.join(', ')}`);
@@ -55,9 +66,9 @@ export function buildModelBlock({ name, info, template, creator }) {
   const input = ['text'];
   if (info.supports_vision) input.push('image');
   if (info.supports_pdf_input) input.push('pdf');
-  const capabilities = { ...(template?.capabilities ?? {}), input };
-  if (template?.capabilities?.reasoning) capabilities.reasoning = template.capabilities.reasoning;
-  else if (!template && info.supports_reasoning) capabilities.reasoning = { supported: true };
+  const capabilities = { input };
+  if (efforts?.length) capabilities.reasoning = { supported: true, effort: efforts };
+  else if (info.supports_reasoning) capabilities.reasoning = { supported: true };
 
   const cache = {};
   if (typeof info.cache_read_input_token_cost === 'number') cache.read = perMillion(info.cache_read_input_token_cost);
@@ -73,7 +84,6 @@ export function buildModelBlock({ name, info, template, creator }) {
     limit: { context: info.max_input_tokens, input: Math.min(info.max_input_tokens, MAX_INPUT), output: info.max_output_tokens },
     cost: { input: perMillion(info.input_cost_per_token), output: perMillion(info.output_cost_per_token), ...(Object.keys(cache).length ? { cache } : {}) },
   };
-  if (template?.variants) block.variants = template.variants;
   return block;
 }
 
@@ -91,5 +101,14 @@ export function probeRequest({ creator, modelId }) {
     url: `${LITELLM_ORIGIN}/v1/chat/completions`,
     headers: { authorization: 'Bearer {key}', 'content-type': 'application/json' },
     body: { model: modelId, max_tokens: 16, messages },
+  };
+}
+
+// One short request at a given effort level, through LiteLLM's common reasoning_effort parameter.
+export function effortProbe({ modelId, effort }) {
+  return {
+    url: `${LITELLM_ORIGIN}/v1/chat/completions`,
+    headers: { authorization: 'Bearer {key}', 'content-type': 'application/json' },
+    body: { model: modelId, max_tokens: 16, messages: [{ role: 'user', content: 'Say ok' }], reasoning_effort: effort },
   };
 }

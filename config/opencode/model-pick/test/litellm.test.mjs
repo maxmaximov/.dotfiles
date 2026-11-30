@@ -2,15 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parse } from 'jsonc-parser';
-import { buildModelBlock, findTemplate, infoById, matchLitellmId, probeRequest } from '../lib/litellm.mjs';
+import { buildModelBlock, effortCandidates, effortProbe, infoById, matchLitellmId, modelIds, probeRequest } from '../lib/litellm.mjs';
 
 const read = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const ids = JSON.parse(read('models.json')).data.map((m) => m.id);
 const info = infoById(JSON.parse(read('model-info.json')));
-const providers = parse(read('opencode.json'), [], { allowTrailingComma: true }).providers;
-const opusTemplate = providers.jb_litellm_anthropic.models['anthropic/claude-opus-5-5'];
-const solTemplate = providers.jb_litellm.models['openai/gpt-6.2-sol'];
+const modelsDev = JSON.parse(read('models-dev.json'));
 
 test('matches leaderboard slugs to LiteLLM ids', () => {
   assert.equal(matchLitellmId('anthropic', 'claude-fable-5-2', ids).id, 'anthropic/claude-fable-5-2');
@@ -34,38 +31,56 @@ test('two ids normalizing to one slug is an error', () => {
   assert.match(r.error, /gpt-6\.2-sol/);
 });
 
-test('findTemplate takes a block of the same family', () => {
-  assert.equal(findTemplate(providers.jb_litellm.models, 'openai'), solTemplate);
-  assert.equal(findTemplate(providers.jb_litellm.models, 'google'), providers.jb_litellm.models['gemini-4-neon']);
-  assert.equal(findTemplate({ 'openai/gpt-6.2-sol': solTemplate }, 'google'), null);
+test('modelIds reads the list and refuses an empty one', () => {
+  assert.deepEqual(modelIds({ data: [{ id: 'a' }, { id: 'b' }] }), ['a', 'b']);
+  assert.throws(() => modelIds({ data: [] }), /пуст/);
+  assert.throws(() => modelIds({}), /пуст/);
 });
 
-test('builds the Gemini 4 Neon block without a template', () => {
-  const block = buildModelBlock({ name: 'Gemini 4 Neon', info: info['gemini-4-neon'], template: null, creator: 'google' });
+test('effort candidates come from models.dev', () => {
+  assert.deepEqual(effortCandidates(modelsDev, 'google', 'gemini-4-neon'), ['low', 'medium', 'high', 'xhigh']);
+  assert.deepEqual(effortCandidates(modelsDev, 'openai', 'openai/gpt-6.1-sol'), ['low', 'medium', 'high', 'xhigh', 'max']);
+  assert.deepEqual(effortCandidates(modelsDev, 'anthropic', 'anthropic/claude-opus-5-5'), ['low', 'medium', 'high', 'xhigh', 'max']);
+  assert.equal(effortCandidates(modelsDev, 'openai', 'openai/gpt-9'), null);
+});
+
+test('effort probe asks for one level through chat completions', () => {
+  const r = effortProbe({ modelId: 'anthropic/claude-opus-5-5', effort: 'max' });
+  assert.equal(r.url, 'https://litellm.labs.jb.gg/v1/chat/completions');
+  assert.equal(r.body.reasoning_effort, 'max');
+});
+
+test('builds the Gemini 4 Neon block with the available effort levels', () => {
+  const block = buildModelBlock({ name: 'Gemini 4 Neon', info: info['gemini-4-neon'], creator: 'google', efforts: ['low', 'medium', 'high', 'xhigh'] });
   assert.deepEqual(block, {
     name: 'Gemini 4 Neon',
-    capabilities: { input: ['text', 'image', 'pdf'], reasoning: { supported: true } },
+    capabilities: { input: ['text', 'image', 'pdf'], reasoning: { supported: true, effort: ['low', 'medium', 'high', 'xhigh'] } },
     limit: { context: 1048576, input: 400000, output: 65536 },
     cost: { input: 3, output: 15, cache: { read: 0.15 } },
   });
 });
 
-test('builds an Opus block with the 1h cache write price and the template reasoning', () => {
-  const block = buildModelBlock({ name: 'Claude Opus 5.5', info: info['anthropic/claude-opus-5-5'], template: opusTemplate, creator: 'anthropic' });
+test('a reasoning model without known levels gets no effort list', () => {
+  const block = buildModelBlock({ name: 'Gemini 4 Neon', info: info['gemini-4-neon'], creator: 'google', efforts: null });
+  assert.deepEqual(block.capabilities.reasoning, { supported: true });
+});
+
+test('builds an Opus block with the 1h cache write price', () => {
+  const block = buildModelBlock({ name: 'Claude Opus 5.5', info: info['anthropic/claude-opus-5-5'], creator: 'anthropic', efforts: ['low'] });
   assert.deepEqual(block.cost, { input: 4, output: 20, cache: { read: 0.2, write: 8 } });
-  assert.deepEqual(block.capabilities.reasoning, opusTemplate.capabilities.reasoning);
   assert.deepEqual(block.limit, { context: 1000000, input: 400000, output: 128000 });
 });
 
-test('builds a GPT block with the template variants and no model-level effort', () => {
-  const block = buildModelBlock({ name: 'GPT-6.1 Sol', info: info['openai/gpt-6.1-sol'], template: solTemplate, creator: 'openai' });
-  assert.deepEqual(block.variants, solTemplate.variants);
+test('a GPT block lists effort levels and never copies variants or sets a model-level effort', () => {
+  const block = buildModelBlock({ name: 'GPT-6.1 Sol', info: info['openai/gpt-6.1-sol'], creator: 'openai', efforts: ['low', 'medium', 'high', 'xhigh'] });
+  assert.equal(block.variants, undefined);
   assert.equal(block.settings, undefined);
+  assert.deepEqual(block.capabilities.reasoning.effort, ['low', 'medium', 'high', 'xhigh']);
   assert.equal(block.cost.cache.write, info['openai/gpt-6.1-sol'].cache_creation_input_token_cost * 1e6);
 });
 
 test('missing limits throw', () => {
-  assert.throws(() => buildModelBlock({ name: 'X', info: {}, template: null, creator: 'openai' }));
+  assert.throws(() => buildModelBlock({ name: 'X', info: {}, creator: 'openai', efforts: null }));
 });
 
 test('probe request for openai uses chat completions at the default effort', () => {

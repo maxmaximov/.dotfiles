@@ -11,14 +11,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // lib/ is loaded inside the run, so that a missing `npm install` is reported like any other failure.
-let applyChanges, readRoles, collapseModels, parseRows, validateRows, buildModelBlock, findTemplate, infoById,
-  LITELLM_ORIGIN, matchLitellmId, PROVIDER_BY_CREATOR, probeRequest, brokenResult, commitMessage, composeResult,
+let applyChanges, readRoles, collapseModels, parseRows, validateRows, buildModelBlock, effortCandidates, effortProbe,
+  infoById, LITELLM_ORIGIN, matchLitellmId, MODELS_DEV_URL, modelIds, PROVIDER_BY_CREATOR, probeRequest, brokenResult, commitMessage, composeResult,
   isoWeek, shouldSkip, SOURCE_URL, pickMain, pickSimple;
 
 async function loadLib() {
   ({ applyChanges, readRoles } = await import('./lib/config.mjs'));
   ({ collapseModels, parseRows, validateRows } = await import('./lib/leaderboard.mjs'));
-  ({ buildModelBlock, findTemplate, infoById, LITELLM_ORIGIN, matchLitellmId, PROVIDER_BY_CREATOR, probeRequest } = await import('./lib/litellm.mjs'));
+  ({ buildModelBlock, effortCandidates, effortProbe, infoById, LITELLM_ORIGIN, matchLitellmId, MODELS_DEV_URL, modelIds, PROVIDER_BY_CREATOR, probeRequest } = await import('./lib/litellm.mjs'));
   ({ brokenResult, commitMessage, composeResult, isoWeek, shouldSkip, SOURCE_URL } = await import('./lib/report.mjs'));
   ({ pickMain, pickSimple } = await import('./lib/rules.mjs'));
 }
@@ -49,11 +49,28 @@ function readState() {
   }
 }
 
-async function probe(creator, modelId, key) {
-  const request = probeRequest({ creator, modelId });
+async function send(request, key) {
   const headers = Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name, value.replace('{key}', key)]));
-  const response = await fetch(request.url, { method: 'POST', headers, body: JSON.stringify(request.body), signal: AbortSignal.timeout(TIMEOUT_MS) });
+  return fetch(request.url, { method: 'POST', headers, body: JSON.stringify(request.body), signal: AbortSignal.timeout(TIMEOUT_MS) });
+}
+
+async function probe(creator, modelId, key) {
+  const response = await send(probeRequest({ creator, modelId }), key);
   if (!response.ok) throw new Error(`пробный запрос к ${modelId}: HTTP ${response.status}`);
+}
+
+let modelsDev;
+
+// Effort levels models.dev lists for the model that LiteLLM also accepts, or null if models.dev lists none.
+async function efforts(creator, modelId, key) {
+  modelsDev ??= await (await get(MODELS_DEV_URL)).json();
+  const candidates = effortCandidates(modelsDev, creator, modelId);
+  if (!candidates) return null;
+  const accepted = [];
+  for (const effort of candidates) {
+    if ((await send(effortProbe({ modelId, effort }), key)).ok) accepted.push(effort);
+  }
+  return accepted;
 }
 
 const blockName = (providers, ref) => {
@@ -79,7 +96,7 @@ async function resolveRole(role, picked, roles, litellm, key) {
   const models = roles.providers[provider]?.models ?? {};
   if (models[match.id]) return { ...base, to: ref };
   try {
-    const block = buildModelBlock({ name, info: litellm.info[match.id], template: findTemplate(models, creator), creator });
+    const block = buildModelBlock({ name, info: litellm.info[match.id], creator, efforts: await efforts(creator, match.id, key) });
     await probe(creator, match.id, key);
     return { ...base, to: ref, block };
   } catch (error) {
@@ -109,7 +126,7 @@ async function run() {
     get(`${LITELLM_ORIGIN}/v1/models`, auth).then((r) => r.json()),
     get(`${LITELLM_ORIGIN}/v1/model/info`, auth).then((r) => r.json()),
   ]);
-  const litellm = { ids: (modelList.data ?? []).map((m) => m.id), info: infoById(modelInfo) };
+  const litellm = { ids: modelIds(modelList), info: infoById(modelInfo) };
 
   const text = readFileSync(configPath, 'utf8');
   const roles = readRoles(text);
