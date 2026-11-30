@@ -1,0 +1,298 @@
+{
+ "data": [
+  {
+   "id": "vertex_ai/gemini-4-argon"
+  },
+  {
+   "id": "gemini-4-argon"
+  },
+  {
+   "id": "vertex_ai/gemini-4-carbon"
+  },
+  {
+   "id": "gemini-4-carbon"
+  },
+  {
+   "id": "vertex_ai/gemini-4-hydrogen"
+  },
+  {
+   "id": "gemini-4-hydrogen"
+  },
+  {
+   "id": "vertex_ai/gemini-4-neon"
+  },
+  {
+   "id": "gemini-4-neon"
+  },
+  {
+   "id": "openai/gpt-6.2-astra-law"
+  },
+  {
+   "id": "openai/gpt-6-luna"
+  },
+  {
+   "id": "openai/gpt-6.2-astra"
+  },
+  {
+   "id": "openai/gpt-6-rosalind"
+  },
+  {
+   "id": "openai/gpt-6-astra"
+  },
+  {
+   "id": "openai/gpt-6-astra-healthcare"
+  },
+  {
+   "id": "openai/gpt-6.1-sol"
+  },
+  {
+   "id": "openai/gpt-6-sol"
+  },
+  {
+   "id": "openai/gpt-6.2-astra-healthcare"
+  },
+  {
+   "id": "openai/gpt-6.1-sol-healthcare"
+  },
+  {
+   "id": "openai/gpt-6.1-terra"
+  },
+  {
+   "id": "openai/gpt-6.2-sol-healthcare"
+  },
+  {
+   "id": "openai/gpt-6-cyber"
+  },
+  {
+   "id": "openai/gpt-6-astra-law"
+  },
+  {
+   "id": "openai/gpt-6.2-sol"
+  },
+  {
+   "id": "anthropic/claude-opus-4-5-20251101"
+  },
+  {
+   "id": "anthropic/claude-sonnet-latest"
+  },
+  {
+   "id": "anthropic/claude-mythos-5"
+  },
+  {
+   "id": "anthropic/claude-haiku-4-5"
+  },
+  {
+   "id": "anthropic/claude-sonnet-5-5"
+  },
+  {
+   "id": "anthropic/claude-opus-4-7-20260416"
+  },
+  {
+   "id": "anthropic/claude-opus-4-6"
+  },
+  {
+   "id": "anthropic/claude-sonnet-5"
+  },
+  {
+   "id": "anthropic/claude-haiku-4-5-20251001"
+  },
+  {
+   "id": "anthropic/claude-opus-latest"
+  },
+  {
+   "id": "anthropic/claude-opus-4-7"
+  },
+  {
+   "id": "anthropic/claude-opus-4-6-20260205"
+  },
+  {
+   "id": "anthropic/claude-opus-5"
+  },
+  {
+   "id": "anthropic/claude-mythos-5-2"
+  },
+  {
+   "id": "anthropic/claude-fable-latest"
+  },
+  {
+   "id": "anthropic/claude-opus-4-5"
+  },
+  {
+   "id": "anthropic/claude-opus-5-5"
+  },
+  {
+   "id": "anthropic/claude-sonnet-4-5-20250929"
+  },
+  {
+   "id": "anthropic/claude-mythos-5-1"
+  },
+  {
+   "id": "anthropic/claude-mythos-preview"
+  },
+  {
+   "id": "anthropic/claude-haiku-latest"
+  },
+  {
+   "id": "anthropic/claude-sonnet-4-6"
+  },
+  {
+   "id": "anthropic/claude-sonnet-4-5"
+  },
+  {
+   "id": "anthropic/claude-fable-5"
+  },
+  {
+   "id": "anthropic/claude-fable-5-2"
+  },
+  {
+   "id": "anthropic/claude-fable-5-1"
+  },
+  {
+   "id": "anthropic/claude-opus-4-8"
+  },
+  {
+   "id": "anthropic/claude-haiku-5-5"
+  },
+  {
+   "id": "vertex_ai/claude-3-5-haiku"
+  },
+  {
+   "id": "vertex_ai/claude-3-haiku"
+  },
+  {
+   "id": "vertex_ai/claude-haiku-4-5"
+  },
+  {
+   "id": "vertex_ai/claude-fable-5-1@default"
+  },
+  {
+   "id": "vertex_ai/gemini-4-carbon-cyber-permissive"
+  },
+  {
+   "id": "vertex_ai/claude-opus-5"
+  },
+  {
+   "id": "vertex_ai/claude-3-sonnet@20240229"
+  },
+  {
+   "id": "vertex_ai/claude-fable-5@default"
+  },
+  {
+   "id": "vertex_ai/claude-opus-4-5"
+  },
+  {
+   "id": "vertex_ai/claude-sonnet-4-6"
+  },
+  {
+   "id": "vertex_ai/claude-3-5-sonnet@20240620"
+  },
+  {
+   "id": "vertex_ai/claude-opus-4-7@default"
+  },
+  {
+   "id": "vertex_ai/claude-mythos-5-2@default"
+  },
+  {
+   "id": "vertex_ai/claude-opus-4-8@default"
+  },
+  {
+   "id": "vertex_ai/claude-sonnet-5-5"
+  },
+  {
+   "id": "vertex_ai/claude-3-sonnet"
+  },
+  {
+   "id": "vertex_ai/claude-3-5-haiku@20241022"
+  },
+  {
+   "id": "vertex_ai/claude-opus-latest"
+  },
+  {
+   "id": "vertex_ai/claude-sonnet-4-5@20250929"
+  },
+  {
+   "id": "vertex_ai/claude-opus-5-5"
+  },
+  {
+   "id": "vertex_ai/claude-fable-5-2"
+  },
+  {
+   "id": "vertex_ai/claude-fable-5-1"
+  },
+  {
+   "id": "vertex_ai/claude-haiku-4-5@20251001"
+  },
+  {
+   "id": "vertex_ai/claude-sonnet-5@default"
+  },
+  {
+   "id": "vertex_ai/claude-sonnet-5"
+  },
+  {
+   "id": "vertex_ai/claude-opus-5@default"
+  },
+  {
+   "id": "vertex_ai/claude-opus-4-5@20251101"
+  },
+  {
+   "id": "vertex_ai/gemini-4-neon-cyber-permissive"
+  },
+  {
+   "id": "vertex_ai/claude-sonnet-4-6@default"
+  },
+  {
+   "id": "vertex_ai/claude-mythos-5-2"
+  },
+  {
+   "id": "vertex_ai/claude-sonnet-5-5@default"
+  },
+  {
+   "id": "vertex_ai/claude-opus-4-6@default"
+  },
+  {
+   "id": "vertex_ai/claude-fable-5-2@default"
+  },
+  {
+   "id": "vertex_ai/claude-haiku-latest"
+  },
+  {
+   "id": "vertex_ai/claude-fable-5"
+  },
+  {
+   "id": "vertex_ai/claude-opus-5-5@default"
+  },
+  {
+   "id": "vertex_ai/claude-3-haiku@20240307"
+  },
+  {
+   "id": "vertex_ai/claude-sonnet-latest"
+  },
+  {
+   "id": "vertex_ai/claude-opus-4-6"
+  },
+  {
+   "id": "vertex_ai/claude-3-5-sonnet"
+  },
+  {
+   "id": "vertex_ai/claude-opus-4-7"
+  },
+  {
+   "id": "vertex_ai/claude-haiku-5-5@default"
+  },
+  {
+   "id": "vertex_ai/claude-fable-latest"
+  },
+  {
+   "id": "vertex_ai/claude-sonnet-4-5"
+  },
+  {
+   "id": "vertex_ai/gemini-4-argon-cyber-permissive"
+  },
+  {
+   "id": "vertex_ai/claude-opus-4-8"
+  },
+  {
+   "id": "vertex_ai/claude-haiku-5-5"
+  }
+ ]
+}

@@ -1,0 +1,306 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Обновления ставит brew
+  "update": "disable",
+  "instructions": [
+    "~/wiki/AGENTS.md"
+  ],
+  "plugins": [
+    "opencode-mobile-notifications"
+  ],
+  "model": "jb_litellm_anthropic/anthropic/claude-opus-5-5",
+  // Прячет модели провайдеров, которых opencode подключает сам
+  "policies": [
+    { "action": "provider.use", "resource": "opencode", "effect": "deny" },
+    { "action": "provider.use", "resource": "github-copilot", "effect": "deny" }
+  ],
+  // buffer: автокомпакция начинается на limit.input минус buffer — 380k у opus и fable, 250k у sol.
+  //   По умолчанию 15% окна.
+  // keep.tokens: хвост разговора, который остаётся рядом с итогом как есть. По умолчанию 15000.
+  // background (по умолчанию true): итог пишется заранее, примерно за 60k токенов до порога, и на пороге
+  //   подставляется готовым. Неиспользованный итог оплачен.
+  // Итог пишет модель сессии и читает её кэш; другую модель задаёт agents.compaction.model.
+  "compaction": {
+    "background": true,
+    "buffer": 20000,
+    "keep": {
+      "tokens": 40000
+    }
+  },
+  // Вывод тула длиннее этого обрезается и сохраняется в файл. По умолчанию 2000 строк и 51200 байт.
+  "tool_output": {
+    "max_lines": 500,
+    "max_bytes": 16384
+  },
+  "experimental": {
+    // тул todowrite; по умолчанию выключен
+    "todo": true,
+    // Службы каталога (MCP-серверы, плагины) не выгружаются; по умолчанию — через 60 минут без активности
+    // сессий. Выгруженный каталог поднимало окно TUI, переподключаясь в коротком пробуждении спящего
+    // ноутбука; сети в эти секунды нет, MCP-серверы не подключались и оставались failed. Цена — память:
+    // teamcity и chrome-devtools занимают ~430 МБ на каждый открытый каталог до рестарта сервиса.
+    "location_idle_timeout": false
+  },
+  // Порядок важен: действует последнее подходящее правило
+  "permissions": [
+    { "action": "teamcity_*", "resource": "*", "effect": "deny" },
+    { "action": "external_directory", "resource": "*", "effect": "allow" },
+    // execute — тул Code Mode (см. mcp). Общее правило действует после собственного "*": "deny" у explore,
+    // title и summary, поэтому у них execute закрыт в agents.
+    { "action": "execute", "resource": "*", "effect": "allow" },
+    // Figma: только тулы чтения для вёрстки по макету; запись на холст, FigJam, шейдеры и Weave спрятаны
+    { "action": "figma_*", "resource": "*", "effect": "deny" },
+    { "action": "figma_get_design_context", "resource": "*", "effect": "allow" },
+    { "action": "figma_get_metadata", "resource": "*", "effect": "allow" },
+    { "action": "figma_get_screenshot", "resource": "*", "effect": "allow" },
+    { "action": "figma_get_variable_defs", "resource": "*", "effect": "allow" },
+    { "action": "figma_download_assets", "resource": "*", "effect": "allow" },
+    { "action": "figma_whoami", "resource": "*", "effect": "allow" },
+    // Скиллы: перечисленные загружаются без вопроса, остальные — с вопросом
+    { "action": "skill", "resource": "*", "effect": "ask" },
+    // встроенный
+    { "action": "skill", "resource": "opencode", "effect": "allow" },
+    // ~/.agents/skills: ставит и обновляет CLI skills, список установленного — config/skills/skill-lock.json.
+    // superpowers
+    { "action": "skill", "resource": "brainstorming", "effect": "allow" },
+    { "action": "skill", "resource": "diagnosing-superpowers", "effect": "allow" },
+    { "action": "skill", "resource": "dispatching-parallel-agents", "effect": "allow" },
+    { "action": "skill", "resource": "executing-plans", "effect": "allow" },
+    { "action": "skill", "resource": "finishing-a-development-branch", "effect": "allow" },
+    { "action": "skill", "resource": "receiving-code-review", "effect": "allow" },
+    { "action": "skill", "resource": "requesting-code-review", "effect": "allow" },
+    { "action": "skill", "resource": "subagent-driven-development", "effect": "allow" },
+    { "action": "skill", "resource": "systematic-debugging", "effect": "allow" },
+    { "action": "skill", "resource": "test-driven-development", "effect": "allow" },
+    { "action": "skill", "resource": "using-git-worktrees", "effect": "allow" },
+    { "action": "skill", "resource": "using-superpowers", "effect": "allow" },
+    { "action": "skill", "resource": "verification-before-completion", "effect": "allow" },
+    { "action": "skill", "resource": "writing-plans", "effect": "allow" },
+    { "action": "skill", "resource": "writing-skills", "effect": "allow" },
+    // agent-browser есть и в репозиториях youtrack и jcp-hub
+    { "action": "skill", "resource": "agent-browser", "effect": "allow" },
+    { "action": "skill", "resource": "glean-cli", "effect": "allow" },
+    { "action": "skill", "resource": "playwright-cli", "effect": "allow" },
+    // ~/.config/opencode/skills: заглушки, руководство печатает сам CLI
+    { "action": "skill", "resource": "teamcity-cli", "effect": "allow" },
+    { "action": "skill", "resource": "youtrack-cli", "effect": "allow" },
+    // репозиторий youtrack: .agents/skills
+    { "action": "skill", "resource": "backend-agents-md", "effect": "allow" },
+    { "action": "skill", "resource": "commit-lint", "effect": "allow" },
+    { "action": "skill", "resource": "gh-pr", "effect": "allow" },
+    { "action": "skill", "resource": "research-feature", "effect": "allow" },
+    // репозиторий youtrack: frontend/.agents/skills
+    { "action": "skill", "resource": "playwright-best-practices", "effect": "allow" },
+    { "action": "skill", "resource": "react-no-effect", "effect": "allow" },
+    { "action": "skill", "resource": "react19", "effect": "allow" },
+    { "action": "skill", "resource": "typescript-best-practices", "effect": "allow" },
+    // репозиторий youtrack: frontend/reports/.claude/skills
+    { "action": "skill", "resource": "recharts-reports", "effect": "allow" }
+  ],
+  "agents": {
+    "explore": {
+      "model": "jb_litellm/openai/gpt-6.2-sol",
+      // Общие правила применяются после собственного "*": "deny" у explore, поэтому скиллы, Figma и execute
+      // закрыты здесь
+      "permissions": [
+        { "action": "skill", "resource": "*", "effect": "deny" },
+        { "action": "figma_*", "resource": "*", "effect": "deny" },
+        { "action": "execute", "resource": "*", "effect": "deny" }
+      ]
+    },
+    "general": {
+      "model": "jb_litellm/openai/gpt-6.2-sol"
+    },
+    // заголовки сессий
+    "title": {
+      "model": "jb_litellm/openai/gpt-6.2-sol",
+      "permissions": [
+        { "action": "execute", "resource": "*", "effect": "deny" }
+      ]
+    },
+    "summary": {
+      "permissions": [
+        { "action": "execute", "resource": "*", "effect": "deny" }
+      ]
+    }
+  },
+  // limit: context — настоящее окно модели, input — мой потолок, от него считается порог компакции.
+  // max_tokens запроса — min(output, 0.99 * context − занято).
+  "providers": {
+    "jb_litellm": {
+      "name": "JB LiteLLM",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://litellm.labs.jb.gg/",
+        "apiKey": "{env:OPENCODE_JB_LITELLM_API_KEY}"
+      },
+      "models": {
+        "openai/gpt-6.2-astra": {
+          "name": "GPT-6.2 Astra",
+          "capabilities": { "input": ["text", "image", "pdf"] },
+          "limit": { "context": 922000, "input": 270000, "output": 64000 },
+          "cost": { "input": 8, "output": 40, "cache": { "read": 0.4, "write": 10 } },
+          "variants": [{ "id": "xhigh", "settings": { "reasoningEffort": "xhigh" } }]
+        },
+        "openai/gpt-6.2-sol": {
+          "name": "GPT-6.2 Sol",
+          "capabilities": { "input": ["text", "image", "pdf"] },
+          "limit": { "context": 922000, "input": 270000, "output": 64000 },
+          "cost": { "input": 2, "output": 10, "cache": { "read": 0.1, "write": 2.5 } },
+          "variants": [{ "id": "xhigh", "settings": { "reasoningEffort": "xhigh" } }]
+        },
+        "gemini-4-neon": {
+          "name": "Gemini 4 Neon",
+          "capabilities": {
+            "input": ["text", "image", "pdf"],
+            "reasoning": { "supported": true, "effort": ["low", "medium", "high"] }
+          },
+          "limit": { "context": 1048576, "input": 400000, "output": 65536 },
+          "cost": { "input": 3, "output": 15, "cache": { "read": 0.15 } }
+        }
+      }
+    },
+    "jb_litellm_anthropic": {
+      "name": "JB LiteLLM (Anthropic)",
+      "package": "@opencode/ai/providers/anthropic",
+      "settings": {
+        "baseURL": "https://litellm.labs.jb.gg/v1",
+        "apiKey": "{env:OPENCODE_JB_LITELLM_API_KEY}",
+        // Кэш на час (без ttl — 5 минут) и подогрев: 12 часов после последнего запроса сессии opencode пингует
+        // её раз в 54 минуты (interval auto; сессии субагентов не греются). Рестарт сервиса сбрасывает
+        // расписание до следующего запроса сессии.
+        "cache": { "ttl": "1h", "warming": { "duration": "12 hours" } }
+      },
+      "models": {
+        "anthropic/claude-fable-5-2": {
+          "name": "Claude Fable 5.2",
+          "capabilities": {
+            "input": ["text", "image", "pdf"],
+            "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh", "max"] }
+          },
+          "limit": { "context": 1000000, "input": 400000, "output": 64000 },
+          "cost": { "input": 8, "output": 40, "cache": { "read": 0.2, "write": 10 } }
+        },
+        "anthropic/claude-opus-5-5": {
+          "name": "Claude Opus 5.5",
+          "capabilities": {
+            "input": ["text", "image", "pdf"],
+            "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh", "max"] }
+          },
+          "limit": { "context": 1000000, "input": 400000, "output": 64000 },
+          "cost": { "input": 4, "output": 20, "cache": { "read": 0.2, "write": 8 } }
+        }
+      }
+    }
+  },
+  // Code Mode (codemode, по умолчанию true): тулы сервера спрятаны за одним тулом execute — модель пишет
+  // JavaScript, который их вызывает, и промежуточные результаты в контекст не попадают.
+  // С false сервер отдаёт отдельные схемы тулов в каждый запрос.
+  "mcp": {
+    "servers": {
+      "youtrack": {
+        "disabled": false,
+        "codemode": true,
+        "type": "remote",
+        "url": "https://youtrack.jetbrains.com/mcp",
+        "headers": {
+          "Authorization": "Bearer {env:OPENCODE_YOUTRACK_API_KEY}"
+        }
+      },
+      "teamcity": {
+        "disabled": false,
+        "codemode": true,
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@daghis/teamcity-mcp"
+        ],
+        "environment": {
+          "TEAMCITY_URL": "https://buildserver.labs.intellij.net",
+          "TEAMCITY_TOKEN": "{env:OPENCODE_TEAMCITY_TOKEN}",
+          "MCP_MODE": "dev"
+        }
+      },
+      "github": {
+        "disabled": true,
+        "codemode": true,
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@modelcontextprotocol/server-github"
+        ],
+        "environment": {
+          "GITHUB_PERSONAL_ACCESS_TOKEN": "{env:OPENCODE_GITHUB_PERSONAL_ACCESS_TOKEN}"
+        }
+      },
+      "playwright": {
+        "disabled": true,
+        "codemode": true,
+        "type": "local",
+        "command": [
+          "npx",
+          "@playwright/mcp@latest"
+        ]
+      },
+      "context7": {
+        "disabled": true,
+        "codemode": true,
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp",
+        "headers": {
+          "CONTEXT7_API_KEY": "{env:OPENCODE_CONTEXT7_API_KEY}"
+        }
+      },
+      "mise": {
+        "disabled": true,
+        "codemode": true,
+        "type": "local",
+        "command": [
+          "mise",
+          "mcp"
+        ],
+        "environment": {
+          "MISE_EXPERIMENTAL": "1"
+        }
+      },
+      "chrome-devtools": {
+        "disabled": false,
+        "codemode": true,
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "chrome-devtools-mcp@latest"
+        ]
+      },
+      "agentation": {
+        "disabled": true,
+        "codemode": true,
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "agentation-mcp",
+          "server"
+        ]
+      },
+      "glean": {
+        "disabled": true,
+        "codemode": true,
+        "type": "remote",
+        "url": "https://jetbrains-be.glean.com/mcp/default"
+      },
+      "figma": {
+        // Выключена: шесть схем и инструкции сервера добавляют ~9,7k токенов в каждый запрос build, plan,
+        // general и ci. Включить: /mcps в TUI — для текущего каталога, до рестарта сервиса. Переключение
+        // посреди сессии один раз переписывает её кэш.
+        "disabled": true,
+        "codemode": true,
+        "type": "remote",
+        "url": "https://mcp.figma.com/mcp"
+      }
+    }
+  }
+}
