@@ -14,7 +14,7 @@
     { "action": "provider.use", "resource": "opencode", "effect": "deny" },
     { "action": "provider.use", "resource": "github-copilot", "effect": "deny" }
   ],
-  // buffer: автокомпакция начинается на limit.input минус buffer — 380k у opus и fable, 250k у sol.
+  // buffer: автокомпакция начинается на limit.input минус buffer — 380k у opus, fable и gemini, 250k у sol.
   //   По умолчанию 15% окна.
   // keep.tokens: хвост разговора, который остаётся рядом с итогом как есть. По умолчанию 15000.
   // background (по умолчанию true): итог пишется заранее, примерно за 60k токенов до порога, и на пороге
