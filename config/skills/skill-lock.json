@@ -170,6 +170,16 @@
       "skillFolderHash": "660ede63b84ce5d07ef28cccc2973165e2ca06e2",
       "installedAt": "2026-11-30T21:20:53.545Z",
       "updatedAt": "2026-11-30T21:20:53.545Z"
+    },
+    "playwright-cli": {
+      "source": "microsoft/playwright-cli",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/microsoft/playwright-cli.git",
+      "commit": "0083b63cac8b784c3fe163785b481c4734edbe26",
+      "skillPath": "skills/playwright-cli/SKILL.md",
+      "skillFolderHash": "0cc4729ee620ed1deff6630aa439ace9c0980849",
+      "installedAt": "2026-11-30T22:02:30.850Z",
+      "updatedAt": "2026-11-30T22:02:30.850Z"
     }
   },
   "dismissed": {

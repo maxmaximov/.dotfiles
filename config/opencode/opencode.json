@@ -80,6 +80,7 @@
     // agent-browser есть и в репозиториях youtrack и jcp-hub
     { "action": "skill", "resource": "agent-browser", "effect": "allow" },
     { "action": "skill", "resource": "glean-cli", "effect": "allow" },
+    { "action": "skill", "resource": "playwright-cli", "effect": "allow" },
     // ~/.config/opencode/skills: заглушки, руководство печатает сам CLI
     { "action": "skill", "resource": "teamcity-cli", "effect": "allow" },
     { "action": "skill", "resource": "youtrack-cli", "effect": "allow" },
