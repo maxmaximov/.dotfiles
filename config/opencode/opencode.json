@@ -5,9 +5,6 @@
   "instructions": [
     "~/wiki/AGENTS.md"
   ],
-  "plugins": [
-    { "package": "@plannotator/opencode@0.29.0", "options": { "workflow": "plan-agent" } }
-  ],
   "model": "jb_litellm_anthropic/anthropic/claude-opus-5-5",
   // Прячет модели провайдеров, которых opencode подключает сам
   "policies": [
@@ -48,10 +45,6 @@
     // execute — тул Code Mode (см. mcp). Общее правило действует после собственного "*": "deny" у explore,
     // title и summary, поэтому у них execute закрыт в agents.
     { "action": "execute", "resource": "*", "effect": "allow" },
-    // submit_plan (plannotator) — только агенту plan: там его разрешает правило в agents.plan. У build тул
-    // прячет хук plannotator, но для итога компакции и пинга подогрева хук не срабатывает: лишний тул меняет
-    // список тулов, и запрос промахивается мимо кэша сессии. Подогрев после одного промаха прекращается.
-    { "action": "submit_plan", "resource": "*", "effect": "deny" },
     // Figma: только тулы чтения для вёрстки по макету; запись на холст, FigJam, шейдеры и Weave спрятаны
     { "action": "figma_*", "resource": "*", "effect": "deny" },
     { "action": "figma_get_design_context", "resource": "*", "effect": "allow" },
@@ -114,11 +107,6 @@
     "general": {
       "model": "jb_litellm/openai/gpt-6.2-sol"
     },
-    "plan": {
-      "permissions": [
-        { "action": "submit_plan", "resource": "*", "effect": "allow" }
-      ]
-    },
     // заголовки сессий
     "title": {
       "model": "jb_litellm/openai/gpt-6.2-sol",
@@ -166,8 +154,8 @@
         "baseURL": "https://litellm.labs.jb.gg/v1",
         "apiKey": "{env:OPENCODE_JB_LITELLM_API_KEY}",
         // Кэш на час (без ttl — 5 минут) и подогрев: 12 часов после последнего запроса сессии opencode пингует
-        // её раз в 54 минуты (interval auto; сессии субагентов не греются). Работает только вместе с правилами
-        // submit_plan выше. Рестарт сервиса сбрасывает расписание до следующего запроса сессии.
+        // её раз в 54 минуты (interval auto; сессии субагентов не греются). Рестарт сервиса сбрасывает
+        // расписание до следующего запроса сессии.
         "cache": { "ttl": "1h", "warming": { "duration": "12 hours" } }
       },
       "models": {
