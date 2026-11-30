@@ -1,0 +1,147 @@
+#!/usr/bin/env node
+// pick.mjs
+// Weekly model pick: `node pick.mjs [--dry-run]`. Reads the Artificial Analysis coding agents leaderboard, picks the
+// main and the simple model, checks them in LiteLLM, switches them in opencode.json and commits that file. Runs every
+// day and works once per ISO week. The last stdout line is always `{ status, message }` JSON and the exit code is 0;
+// the opencode automation reads it and sends the message to the phone. The logic is in lib/.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { applyChanges, readRoles } from './lib/config.mjs';
+import { collapseModels, parseRows, validateRows } from './lib/leaderboard.mjs';
+import { buildModelBlock, findTemplate, infoById, LITELLM_ORIGIN, matchLitellmId, PROVIDER_BY_CREATOR, probeRequest } from './lib/litellm.mjs';
+import { brokenResult, commitMessage, composeResult, isoWeek, shouldSkip, SOURCE_URL } from './lib/report.mjs';
+import { pickMain, pickSimple } from './lib/rules.mjs';
+
+const TIMEOUT_MS = 30_000;
+const BRANCH = 'master';
+const ROLE_NAME = { main: 'Основная', simple: 'Попроще' };
+const KEEP = { main: 'Основную не меняю.', simple: 'Попроще не меняю.' };
+
+const dryRun = process.argv.includes('--dry-run');
+const here = dirname(fileURLToPath(import.meta.url));
+const configPath = resolve(here, '..', 'opencode.json');
+const statePath = join(homedir(), '.local', 'state', 'model-pick', 'state.json');
+
+const git = (...args) => execFileSync('git', ['-C', here, ...args], { encoding: 'utf8' }).trim();
+
+async function get(url, headers = {}) {
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return response;
+}
+
+function readState() {
+  try {
+    return JSON.parse(readFileSync(statePath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+async function probe(creator, modelId, key) {
+  const request = probeRequest({ creator, modelId });
+  const headers = Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name, value.replace('{key}', key)]));
+  const response = await fetch(request.url, { method: 'POST', headers, body: JSON.stringify(request.body), signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!response.ok) throw new Error(`пробный запрос к ${modelId}: HTTP ${response.status}`);
+}
+
+const blockName = (providers, ref) => {
+  const slash = ref.indexOf('/');
+  return providers[ref.slice(0, slash)]?.models?.[ref.slice(slash + 1)]?.name ?? ref;
+};
+
+// The role's outcome (lib/report.mjs) plus the block to add to the config, if the model is new there.
+async function resolveRole(role, picked, roles, litellm, key) {
+  const refs = role === 'main' ? [roles.main] : [...new Set(Object.values(roles.simple))];
+  const from = refs.join(', ');
+  const base = { role, from, fromName: refs.map((ref) => blockName(roles.providers, ref)).join(', '), to: null, model: picked.model, alert: picked.alert };
+  if (!picked.model) return base;
+  const keep = (reason) => ({ ...base, alert: [picked.alert, `${ROLE_NAME[role]}: ${reason}. ${KEEP[role]}`].filter(Boolean).join('\n') });
+
+  const { creator, slug, name } = picked.model;
+  const match = matchLitellmId(creator, slug, litellm.ids);
+  if (!match.id) return keep(match.error);
+  const provider = PROVIDER_BY_CREATOR[creator];
+  const ref = `${provider}/${match.id}`;
+  if (refs.length === 1 && refs[0] === ref) return base;
+
+  const models = roles.providers[provider]?.models ?? {};
+  if (models[match.id]) return { ...base, to: ref };
+  try {
+    const block = buildModelBlock({ name, info: litellm.info[match.id], template: findTemplate(models, creator), creator });
+    await probe(creator, match.id, key);
+    return { ...base, to: ref, block };
+  } catch (error) {
+    return keep(error.message);
+  }
+}
+
+async function run() {
+  if (!dryRun && shouldSkip(readState(), new Date())) return { status: 'skipped', message: '' };
+
+  if (!dryRun) {
+    const branch = git('branch', '--show-current');
+    if (branch !== BRANCH) return brokenResult(`репозиторий dotfiles не на ${BRANCH}, а на «${branch || 'detached HEAD'}»`);
+    if (git('status', '--porcelain', '--', configPath)) return brokenResult('в opencode.json незакоммиченные правки');
+  }
+
+  const key = process.env.OPENCODE_JB_LITELLM_API_KEY;
+  if (!key) return brokenResult('нет OPENCODE_JB_LITELLM_API_KEY');
+
+  const { rows, error } = parseRows(await (await get(SOURCE_URL)).text());
+  const invalid = error ?? validateRows(rows);
+  if (invalid) return brokenResult(`рейтинг не разобрался: ${invalid}`);
+  const models = collapseModels(rows);
+
+  const auth = { authorization: `Bearer ${key}` };
+  const [modelList, modelInfo] = await Promise.all([
+    get(`${LITELLM_ORIGIN}/v1/models`, auth).then((r) => r.json()),
+    get(`${LITELLM_ORIGIN}/v1/model/info`, auth).then((r) => r.json()),
+  ]);
+  const litellm = { ids: (modelList.data ?? []).map((m) => m.id), info: infoById(modelInfo) };
+
+  const text = readFileSync(configPath, 'utf8');
+  const roles = readRoles(text);
+  const outcomes = [
+    await resolveRole('main', pickMain(models), roles, litellm, key),
+    await resolveRole('simple', pickSimple(models), roles, litellm, key),
+  ];
+  const result = composeResult(outcomes);
+
+  const changes = Object.fromEntries(outcomes.filter((o) => o.to).map((o) => [o.role, { ref: o.to, block: o.block }]));
+  if (Object.keys(changes).length) {
+    const updated = applyChanges(text, changes);
+    readRoles(updated);
+    if (dryRun) {
+      const scratch = join(mkdtempSync(join(tmpdir(), 'model-pick-')), 'opencode.json');
+      writeFileSync(scratch, updated);
+      try {
+        execFileSync('diff', ['-u', configPath, scratch], { encoding: 'utf8' });
+      } catch (diff) {
+        process.stderr.write(diff.stdout);
+      }
+    } else {
+      writeFileSync(configPath, updated);
+      const { subject, body } = commitMessage(outcomes);
+      git('add', '--', configPath);
+      git('commit', '-q', '-m', subject, '-m', body, '--', configPath);
+    }
+  }
+
+  if (!dryRun) {
+    mkdirSync(dirname(statePath), { recursive: true });
+    writeFileSync(statePath, `${JSON.stringify({ lastSuccess: new Date().toISOString(), week: isoWeek(new Date()) })}\n`);
+  }
+  return result;
+}
+
+let result;
+try {
+  result = await run();
+} catch (error) {
+  result = brokenResult(error.message);
+}
+console.log(JSON.stringify(result));
