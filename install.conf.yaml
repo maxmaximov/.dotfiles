@@ -40,6 +40,7 @@
     ~/.local/state/lesshst:
       path: ~/Documents/.lesshst
       ignore-missing: true
+    ~/.local/state/skills/.skill-lock.json: config/skills/skill-lock.json
     ~/.config/vim: config/vim
     ~/.config/zsh: config/zsh
     ~/.local/state/zsh/history:
