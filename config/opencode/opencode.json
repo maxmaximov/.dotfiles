@@ -5,6 +5,9 @@
   "instructions": [
     "~/wiki/AGENTS.md"
   ],
+  "plugins": [
+    "opencode-mobile-notifications"
+  ],
   "model": "jb_litellm_anthropic/anthropic/claude-opus-5-5",
   // Прячет модели провайдеров, которых opencode подключает сам
   "policies": [
