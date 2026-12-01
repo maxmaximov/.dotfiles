@@ -317,8 +317,9 @@
       // Тулы: все чтения плюс перечисленные записи; удаление, админка, профиль и прочее не регистрируются.
       // Отправка спрашивает подтверждение — см. telegram_* в permissions.
       // Файлы send_file и download_media — только в ~/Downloads/Telegram.
+      // Выключен по умолчанию. Включить: /mcps в TUI — для текущего каталога, до рестарта сервиса.
       "telegram": {
-        "disabled": false,
+        "disabled": true,
         "codemode": true,
         "pool": true,
         "type": "local",
