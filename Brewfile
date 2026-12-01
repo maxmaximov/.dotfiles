@@ -5,6 +5,7 @@ tap "gleanwork/tap"
 
 brew "agent-browser"
 brew "bat"
+brew "chrome-devtools-mcp"
 brew "colordiff"
 brew "difftastic"
 brew "defaultbrowser"

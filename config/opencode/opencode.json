@@ -88,6 +88,8 @@
     // ~/.config/opencode/skills: заглушки, руководство печатает сам CLI
     { "action": "skill", "resource": "teamcity-cli", "effect": "allow" },
     { "action": "skill", "resource": "youtrack-cli", "effect": "allow" },
+    // ~/.config/opencode/skills/chrome-devtools-cli — ссылка на скилл из формулы chrome-devtools-mcp
+    { "action": "skill", "resource": "chrome-devtools-cli", "effect": "allow" },
     // репозиторий youtrack: .agents/skills
     { "action": "skill", "resource": "backend-agents-md", "effect": "allow" },
     { "action": "skill", "resource": "commit-lint", "effect": "allow" },
@@ -270,7 +272,9 @@
         }
       },
       "chrome-devtools": {
-        "disabled": false,
+        // Выключен: браузер — CLI chrome-devtools из brew (см. AGENTS.md). Сервер один на каталог, и сессии
+        // одного каталога делят его браузер; у CLI у каждой сессии свой (--sessionId).
+        "disabled": true,
         "codemode": true,
         "type": "local",
         "command": [
