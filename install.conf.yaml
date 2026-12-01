@@ -24,9 +24,6 @@
 
 - link:
     ~/.config/1Password: config/1Password
-    ~/.config/AGENTS.md: config/AGENTS.md
-    ~/AGENTS.md: config/AGENTS.md
-    ~/.config/PROFILE.md: config/PROFILE.md
     ~/.config/bat: config/bat
     ~/.config/ghostty: config/ghostty
     ~/.config/git: config/git
@@ -48,6 +45,7 @@
       path: ~/Documents/.zsh_history
       ignore-missing: true
 
+    ~/AGENTS.md: config/AGENTS.md
     ~/.zshenv: config/zsh/.zshenv
     ~/.hushlogin: config/hushlogin
 
