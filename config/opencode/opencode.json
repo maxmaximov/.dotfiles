@@ -60,6 +60,13 @@
     { "action": "figma_get_variable_defs", "resource": "*", "effect": "allow" },
     { "action": "figma_download_assets", "resource": "*", "effect": "allow" },
     { "action": "figma_whoami", "resource": "*", "effect": "allow" },
+    // Telegram: всё, что видят другие люди, — с вопросом
+    { "action": "telegram_send_message", "resource": "*", "effect": "ask" },
+    { "action": "telegram_reply_to_message", "resource": "*", "effect": "ask" },
+    { "action": "telegram_edit_message", "resource": "*", "effect": "ask" },
+    { "action": "telegram_forward_message", "resource": "*", "effect": "ask" },
+    { "action": "telegram_send_file", "resource": "*", "effect": "ask" },
+    { "action": "telegram_send_reaction", "resource": "*", "effect": "ask" },
     // Скиллы: перечисленные загружаются без вопроса, остальные — с вопросом
     { "action": "skill", "resource": "*", "effect": "ask" },
     // встроенный
@@ -302,6 +309,35 @@
         "codemode": true,
         "type": "remote",
         "url": "https://jetbrains-be.glean.com/mcp/default"
+      },
+      // Мой аккаунт Telegram через MTProto (chigwell/telegram-mcp). Не ставить через `uvx telegram-mcp`:
+      // имя на PyPI занял другой проект. Коммит — релиз v3.3.50.
+      // pool и cwd "~": один процесс на все каталоги. Telegram косо смотрит на много параллельных сессий
+      // одного аккаунта; если пул не сложится, SESSION_LOCK shared пускает процессы с одного IP делить сессию.
+      // Тулы: все чтения плюс перечисленные записи; удаление, админка, профиль и прочее не регистрируются.
+      // Отправка спрашивает подтверждение — см. telegram_* в permissions.
+      // Файлы send_file и download_media — только в ~/Downloads/Telegram.
+      "telegram": {
+        "disabled": false,
+        "codemode": true,
+        "pool": true,
+        "type": "local",
+        "cwd": "~",
+        "command": [
+          "uvx",
+          "--from",
+          "git+https://github.com/chigwell/telegram-mcp.git@238fd1a1427db80ada4019e1da3315c446db83b2",
+          "telegram-mcp"
+        ],
+        "environment": {
+          "TELEGRAM_API_ID": "{env:OPENCODE_TELEGRAM_API_ID}",
+          "TELEGRAM_API_HASH": "{env:OPENCODE_TELEGRAM_API_HASH}",
+          "TELEGRAM_SESSION_STRING": "{env:OPENCODE_TELEGRAM_SESSION_STRING}",
+          "TELEGRAM_EXPOSED_TOOLS": "read-only+send_message,reply_to_message,edit_message,forward_message,send_file,send_reaction,mark_as_read,save_draft,download_media",
+          "TELEGRAM_SESSION_LOCK": "shared",
+          "TELEGRAM_ALLOWED_ROOTS": "{env:HOME}/Downloads/Telegram",
+          "TELEGRAM_DEVICE_MODEL": "OpenCode"
+        }
       },
       "figma": {
         // Выключена: шесть схем и инструкции сервера добавляют ~9,7k токенов в каждый запрос build, plan,
