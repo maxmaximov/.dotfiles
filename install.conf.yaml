@@ -25,6 +25,7 @@
 - link:
     ~/.config/1Password: config/1Password
     ~/.config/AGENTS.md: config/AGENTS.md
+    ~/AGENTS.md: config/AGENTS.md
     ~/.config/PROFILE.md: config/PROFILE.md
     ~/.config/bat: config/bat
     ~/.config/ghostty: config/ghostty
