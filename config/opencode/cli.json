@@ -7,12 +7,16 @@
   "diffs": {
     "wrap": "word"
   },
+  "prompt": {
+    "image_preview": true
+  },
   "session": {
     "sidebar": "auto",
     "scrollbar": false,
     "thinking": "hide",
     "grouping": "auto",
-    "verbosity": "low"
+    "verbosity": "low",
+    "image_preview": true
   },
   "animations": true,
   "keybinds": {

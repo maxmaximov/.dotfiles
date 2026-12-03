@@ -38,6 +38,8 @@
   "experimental": {
     // тул todowrite; по умолчанию выключен
     "todo": true,
+    // модель по умолчанию для тула generate_image
+    "image_generate": { "model": "jb_litellm/openai/gpt-image-2.6-sunburst" },
     // Службы каталога (MCP-серверы, плагины) не выгружаются; по умолчанию — через 60 минут без активности
     // сессий. Выгруженный каталог поднимало окно TUI в коротком пробуждении спящего ноутбука без сети,
     // и MCP-серверы падали в failed. По умолчанию все MCP выключены, но настройка держит серверы,
@@ -175,6 +177,25 @@
           },
           "limit": { "context": 1048576, "output": 65536 },
           "cost": { "input": 3, "output": 15, "cache": { "read": 0.15 } }
+        },
+        "openai/gpt-image-2.6-sunburst": {
+          "type": "image",
+          "name": "GPT-Image-2.6 Sunburst",
+          "package": "@opencode/ai/providers/openai-compatible/images",
+          "capabilities": { "input": ["text", "image"], "output": ["image"] }
+        },
+        "openai/gpt-image-2.6-flare": {
+          "type": "image",
+          "name": "GPT-Image-2.6 Flare",
+          "package": "@opencode/ai/providers/openai-compatible/images",
+          "capabilities": { "input": ["text", "image"], "output": ["image"] }
+        },
+        "vertex_ai/gemini-nano-banana-2.1": {
+          "type": "image",
+          "name": "Nano Banana 2.1",
+          "package": "@opencode/ai/providers/google/images",
+          "settings": { "baseURL": "https://litellm.labs.jb.gg/v1beta" },
+          "capabilities": { "input": ["text", "image"], "output": ["image"] }
         }
       }
     },
