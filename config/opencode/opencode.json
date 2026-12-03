@@ -14,15 +14,14 @@
     { "action": "provider.use", "resource": "opencode", "effect": "deny" },
     { "action": "provider.use", "resource": "github-copilot", "effect": "deny" }
   ],
-  // buffer: автокомпакция начинается на limit.input минус buffer — 380k у opus, fable и gemini, 250k у sol.
-  //   По умолчанию 15% окна.
+  // Автокомпакция начинается на окне модели минус buffer (по умолчанию 15%: 850k у opus и fable, ~891k у gemini,
+  //   ~784k у sol и astra).
   // keep.tokens: хвост разговора, который остаётся рядом с итогом как есть. По умолчанию 15000.
   // background (по умолчанию true): итог пишется заранее, примерно за 60k токенов до порога, и на пороге
   //   подставляется готовым. Неиспользованный итог оплачен.
   // Итог пишет модель сессии и читает её кэш; другую модель задаёт agents.compaction.model.
   "compaction": {
     "background": true,
-    "buffer": 20000,
     "keep": {
       "tokens": 40000
     }
@@ -137,8 +136,8 @@
       ]
     }
   },
-  // limit: context — настоящее окно модели, input — мой потолок, от него считается порог компакции.
-  // max_tokens запроса — min(output, 0.99 * context − занято).
+  // limit: значения из LiteLLM (/model/info: max_input_tokens и max_output_tokens), потому что для своих
+  // провайдеров opencode по умолчанию берёт 200k / 32k. limit.input не задан — окно целиком равно context.
   "providers": {
     "jb_litellm": {
       "name": "JB LiteLLM",
@@ -151,14 +150,14 @@
         "openai/gpt-6.2-astra": {
           "name": "GPT-6.2 Astra",
           "capabilities": { "input": ["text", "image", "pdf"] },
-          "limit": { "context": 922000, "input": 270000, "output": 64000 },
+          "limit": { "context": 922000, "output": 128000 },
           "cost": { "input": 8, "output": 40, "cache": { "read": 0.4, "write": 10 } },
           "variants": [{ "id": "xhigh", "settings": { "reasoningEffort": "xhigh" } }]
         },
         "openai/gpt-6.2-sol": {
           "name": "GPT-6.2 Sol",
           "capabilities": { "input": ["text", "image", "pdf"] },
-          "limit": { "context": 922000, "input": 270000, "output": 64000 },
+          "limit": { "context": 922000, "output": 128000 },
           "cost": { "input": 2, "output": 10, "cache": { "read": 0.1, "write": 2.5 } },
           "variants": [{ "id": "xhigh", "settings": { "reasoningEffort": "xhigh" } }]
         },
@@ -168,7 +167,7 @@
             "input": ["text", "image", "pdf"],
             "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh"] }
           },
-          "limit": { "context": 1048576, "input": 400000, "output": 65536 },
+          "limit": { "context": 1048576, "output": 65536 },
           "cost": { "input": 3, "output": 15, "cache": { "read": 0.15 } }
         }
       }
@@ -191,7 +190,7 @@
             "input": ["text", "image", "pdf"],
             "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh", "max"] }
           },
-          "limit": { "context": 1000000, "input": 400000, "output": 64000 },
+          "limit": { "context": 1000000, "output": 128000 },
           "cost": { "input": 8, "output": 40, "cache": { "read": 0.2, "write": 10 } }
         },
         "anthropic/claude-opus-5-5": {
@@ -200,7 +199,7 @@
             "input": ["text", "image", "pdf"],
             "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh", "max"] }
           },
-          "limit": { "context": 1000000, "input": 400000, "output": 64000 },
+          "limit": { "context": 1000000, "output": 128000 },
           "cost": { "input": 4, "output": 20, "cache": { "read": 0.2, "write": 8 } }
         }
       }
