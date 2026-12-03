@@ -39,13 +39,15 @@
     // тул todowrite; по умолчанию выключен
     "todo": true,
     // Службы каталога (MCP-серверы, плагины) не выгружаются; по умолчанию — через 60 минут без активности
-    // сессий. Выгруженный каталог поднимало окно TUI, переподключаясь в коротком пробуждении спящего
-    // ноутбука; сети в эти секунды нет, MCP-серверы не подключались и оставались failed. Цена — память:
-    // teamcity и chrome-devtools занимают ~430 МБ на каждый открытый каталог до рестарта сервиса.
+    // сессий. Выгруженный каталог поднимало окно TUI в коротком пробуждении спящего ноутбука без сети,
+    // и MCP-серверы падали в failed. По умолчанию все MCP выключены, но настройка держит серверы,
+    // включённые вручную через /mcps.
     "location_idle_timeout": false
   },
   // Порядок важен: действует последнее подходящее правило
   "permissions": [
+    // Агент ci выключен: TeamCity переведён на CLI (скилл teamcity-cli), а agents/ci.md заточен под MCP
+    { "action": "subagent", "resource": "ci", "effect": "deny" },
     { "action": "teamcity_*", "resource": "*", "effect": "deny" },
     { "action": "external_directory", "resource": "*", "effect": "allow" },
     // execute — тул Code Mode (см. mcp). Общее правило действует после собственного "*": "deny" у explore,
@@ -195,7 +197,7 @@
             "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh", "max"] }
           },
           "limit": { "context": 1000000, "output": 128000 },
-          "cost": { "input": 8, "output": 40, "cache": { "read": 0.2, "write": 10 } }
+          "cost": { "input": 8, "output": 40, "cache": { "read": 0.2, "write": 16 } }
         },
         "anthropic/claude-opus-5-5": {
           "name": "Claude Opus 5.5",
