@@ -215,7 +215,7 @@
   "mcp": {
     "servers": {
       "youtrack": {
-        "disabled": false,
+        "disabled": true,
         "codemode": true,
         "type": "remote",
         "url": "https://youtrack.jetbrains.com/mcp",
@@ -224,7 +224,7 @@
         }
       },
       "teamcity": {
-        "disabled": false,
+        "disabled": true,
         "codemode": true,
         "type": "local",
         "command": [
