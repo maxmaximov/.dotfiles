@@ -1,52 +1,58 @@
-// lib/pointer.mjs
-// Pure state machine for switching the terminal mouse pointer to `pointer` while hovering an OSC 8 link.
-// Kept free of OpenTUI / Solid imports so it can be unit-tested with `node --test`.
-
 const DEFAULT_IDLE = 'default';
 
 function hasBlockingModifiers(modifiers) {
   return Boolean(modifiers?.ctrl || modifiers?.alt || modifiers?.shift);
 }
 
-/**
- * Create a hover-pointer controller bound to a renderer-like surface.
- *
- * `surface`:
- * - `getLinkAt(x, y): string | null`
- * - `setMousePointer(style: string): void`
- * - `requestRender(): void`
- * - `isSelecting?(): boolean`
- * - `isDestroyed?(): boolean`
- */
-export function createLinkPointerController(surface, { idleStyle = DEFAULT_IDLE, linkStyle = 'pointer' } = {}) {
-  let current = idleStyle;
+export function formatPreviewUrl(url, maxWidth) {
+  if (!url || maxWidth <= 0) return '';
+  const clean = url.replace(/[\r\n\t]+/g, ' ').trim();
+  if (clean.length <= maxWidth) return clean;
+  if (maxWidth === 1) return '…';
+  return `${clean.slice(0, maxWidth - 1)}…`;
+}
+
+export function createLinkPointerController(surface, { idleStyle = DEFAULT_IDLE, linkStyle = 'pointer', onUrlChange } = {}) {
+  let currentStyle = idleStyle;
+  let currentUrl = null;
   let last = null;
   let dragging = false;
 
-  function apply(next) {
-    if (next === current) return false;
+  function apply(nextUrl) {
+    const nextStyle = nextUrl ? linkStyle : idleStyle;
+    const urlChanged = nextUrl !== currentUrl;
+    const styleChanged = nextStyle !== currentStyle;
+    if (!urlChanged && !styleChanged) return false;
     if (surface.isDestroyed?.()) return false;
-    current = next;
-    try {
-      surface.setMousePointer(next);
-      surface.requestRender();
-    } catch {
-      // Never crash the TUI if the renderer refuses a cursor update.
+
+    if (urlChanged) {
+      currentUrl = nextUrl;
+      try {
+        onUrlChange?.(nextUrl);
+      } catch {}
+    }
+
+    if (styleChanged) {
+      currentStyle = nextStyle;
+      try {
+        surface.setMousePointer(nextStyle);
+        surface.requestRender();
+      } catch {}
     }
     return true;
   }
 
   function evaluate() {
     if (!last || dragging || hasBlockingModifiers(last.modifiers) || surface.isSelecting?.()) {
-      return apply(idleStyle);
+      return apply(null);
     }
-    let hasLink = false;
+    let url = null;
     try {
-      hasLink = Boolean(surface.getLinkAt(last.x, last.y));
+      url = surface.getLinkAt(last.x, last.y) || null;
     } catch {
-      hasLink = false;
+      url = null;
     }
-    return apply(hasLink ? linkStyle : idleStyle);
+    return apply(url);
   }
 
   return {
@@ -63,12 +69,20 @@ export function createLinkPointerController(surface, { idleStyle = DEFAULT_IDLE,
         last = { ...last, modifiers };
       }
 
-      if (type === 'move' || type === 'over' || type === 'out' || type === 'down' || type === 'up' || type === 'drag' || type === 'drag-end' || type === 'scroll') {
+      if (
+        type === 'move' ||
+        type === 'over' ||
+        type === 'out' ||
+        type === 'down' ||
+        type === 'up' ||
+        type === 'drag' ||
+        type === 'drag-end' ||
+        type === 'scroll'
+      ) {
         evaluate();
       }
     },
 
-    // Re-evaluate after a rendered frame (e.g. chat scrolled or streamed under a stationary cursor).
     onFrame() {
       if (!last) return;
       evaluate();
@@ -77,11 +91,15 @@ export function createLinkPointerController(surface, { idleStyle = DEFAULT_IDLE,
     reset() {
       last = null;
       dragging = false;
-      apply(idleStyle);
+      apply(null);
     },
 
     get style() {
-      return current;
+      return currentStyle;
+    },
+
+    get url() {
+      return currentUrl;
     },
   };
 }
