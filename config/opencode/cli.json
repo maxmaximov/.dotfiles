@@ -44,6 +44,7 @@
       "options": {
         "provider": "jb_litellm_anthropic"
       }
-    }
+    },
+    "./link-cursor"
   ]
 }
