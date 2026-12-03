@@ -149,17 +149,21 @@
       "models": {
         "openai/gpt-6.2-astra": {
           "name": "GPT-6.2 Astra",
-          "capabilities": { "input": ["text", "image", "pdf"] },
+          "capabilities": {
+            "input": ["text", "image", "pdf"],
+            "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh"] }
+          },
           "limit": { "context": 922000, "output": 128000 },
-          "cost": { "input": 8, "output": 40, "cache": { "read": 0.4, "write": 10 } },
-          "variants": [{ "id": "xhigh", "settings": { "reasoningEffort": "xhigh" } }]
+          "cost": { "input": 8, "output": 40, "cache": { "read": 0.4, "write": 10 } }
         },
         "openai/gpt-6.2-sol": {
           "name": "GPT-6.2 Sol",
-          "capabilities": { "input": ["text", "image", "pdf"] },
+          "capabilities": {
+            "input": ["text", "image", "pdf"],
+            "reasoning": { "supported": true, "effort": ["low", "medium", "high", "xhigh"] }
+          },
           "limit": { "context": 922000, "output": 128000 },
-          "cost": { "input": 2, "output": 10, "cache": { "read": 0.1, "write": 2.5 } },
-          "variants": [{ "id": "xhigh", "settings": { "reasoningEffort": "xhigh" } }]
+          "cost": { "input": 2, "output": 10, "cache": { "read": 0.1, "write": 2.5 } }
         },
         "gemini-4-neon": {
           "name": "Gemini 4 Neon",
