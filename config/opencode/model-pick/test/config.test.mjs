@@ -20,7 +20,7 @@ const commentCount = (text) => text.split('\n').filter((line) => line.trim().sta
 const sampleBlock = {
   name: 'GPT-6.1 Sol',
   capabilities: { input: ['text', 'image', 'pdf'] },
-  limit: { context: 922000, input: 400000, output: 128000 },
+  limit: { context: 922000, output: 128000 },
   cost: { input: 2, output: 10, cache: { read: 0.1, write: 2.5 } },
   variants: [{ id: 'xhigh', settings: { reasoningEffort: 'xhigh' } }],
 };

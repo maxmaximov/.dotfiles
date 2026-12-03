@@ -55,7 +55,7 @@ test('builds the Gemini 4 Neon block with the available effort levels', () => {
   assert.deepEqual(block, {
     name: 'Gemini 4 Neon',
     capabilities: { input: ['text', 'image', 'pdf'], reasoning: { supported: true, effort: ['low', 'medium', 'high', 'xhigh'] } },
-    limit: { context: 1048576, input: 400000, output: 65536 },
+    limit: { context: 1048576, output: 65536 },
     cost: { input: 3, output: 15, cache: { read: 0.15 } },
   });
 });
@@ -68,7 +68,7 @@ test('a reasoning model without known levels gets no effort list', () => {
 test('builds an Opus block with the 1h cache write price', () => {
   const block = buildModelBlock({ name: 'Claude Opus 5.5', info: info['anthropic/claude-opus-5-5'], creator: 'anthropic', efforts: ['low'] });
   assert.deepEqual(block.cost, { input: 4, output: 20, cache: { read: 0.2, write: 8 } });
-  assert.deepEqual(block.limit, { context: 1000000, input: 400000, output: 128000 });
+  assert.deepEqual(block.limit, { context: 1000000, output: 128000 });
 });
 
 test('a GPT block lists effort levels and never copies variants or sets a model-level effort', () => {

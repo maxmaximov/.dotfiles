@@ -8,8 +8,6 @@ export const MODELS_DEV_URL = 'https://models.dev/api.json';
 
 export const PROVIDER_BY_CREATOR = { anthropic: 'jb_litellm_anthropic', openai: 'jb_litellm', google: 'jb_litellm' };
 
-const MAX_INPUT = 400000;
-
 // Anthropic and OpenAI ids carry the creator as a prefix; the Gemini ids served by LiteLLM directly have none.
 const accepts = {
   anthropic: (id) => id.startsWith('anthropic/'),
@@ -81,7 +79,7 @@ export function buildModelBlock({ name, info, creator, efforts }) {
   const block = {
     name,
     capabilities,
-    limit: { context: info.max_input_tokens, input: Math.min(info.max_input_tokens, MAX_INPUT), output: info.max_output_tokens },
+    limit: { context: info.max_input_tokens, output: info.max_output_tokens },
     cost: { input: perMillion(info.input_cost_per_token), output: perMillion(info.output_cost_per_token), ...(Object.keys(cache).length ? { cache } : {}) },
   };
   return block;
