@@ -49,6 +49,7 @@
         "provider": "jb_litellm_anthropic"
       }
     },
-    "./link-cursor"
+    "./link-cursor",
+    "./inline-image"
   ]
 }
