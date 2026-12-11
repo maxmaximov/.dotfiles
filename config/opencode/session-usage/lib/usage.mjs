@@ -1,0 +1,369 @@
+// lib/usage.mjs
+// Pure analyzer for current-session OpenCode usage (skills, MCP, Code Mode, subagents, tools).
+
+const PERMISSION_RE = /\b(permission\s+denied|denied\s+by\s+permission|not\s+allowed|forbidden)\b/i;
+const UNKNOWN_TOOL_RE = /\b(unknown\s+tool|tool\b[^.\n]*\bnot\s+found|no\s+such\s+tool)\b/i;
+const SKILL_NOT_FOUND_RE = /\b(skill\b[^.\n]*\bnot\s+found|not\s+found|no\s+such\s+skill)\b/i;
+const CODE_MODE_MISSING_RE = /(cannot\s+read\s+properties\s+of\s+undefined|is\s+not\s+a\s+function|undefined\s+is\s+not\s+an\s+object|unknown\s+(tool|namespace)|not\s+found)/i;
+const TOOLS_ACCESS_RE = /\btools(?:\.([a-zA-Z_$][\w$-]*)|\['([^']+)'\]|\["([^"]+)"\])/g;
+
+const SHELL_CMD_NOT_FOUND_PATTERNS = [
+  /command\s+not\s+found:\s*([^\s'":;]+)/i,
+  /(?:^|:\s+)([^\s'":;]+):\s*command\s+not\s+found/im,
+  /(?:^|:\s+)([^\s'":;]+):\s*not\s+found\b/im,
+];
+
+function createBucket() {
+  return { items: new Map(), misses: new Map(), totalCalls: 0 };
+}
+
+function addItem(bucket, name, { error = false, server } = {}) {
+  bucket.totalCalls += 1;
+  const existing = bucket.items.get(name);
+  if (existing) {
+    existing.calls += 1;
+    if (error) existing.errors += 1;
+    return;
+  }
+  const entry = { name, calls: 1, errors: error ? 1 : 0 };
+  if (server !== undefined) entry.server = server;
+  bucket.items.set(name, entry);
+}
+
+function addMiss(bucket, name, reason, { server } = {}) {
+  const key = `${name}\0${reason}`;
+  const existing = bucket.misses.get(key);
+  if (existing) {
+    existing.count += 1;
+    return;
+  }
+  const entry = { name, reason, count: 1 };
+  if (server !== undefined) entry.server = server;
+  bucket.misses.set(key, entry);
+}
+
+function finalizeBucket(bucket) {
+  const items = [...bucket.items.values()].sort((a, b) => b.calls - a.calls || a.name.localeCompare(b.name));
+  const misses = [...bucket.misses.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  return { totalCalls: bucket.totalCalls, items, misses };
+}
+
+function normalizeKey(name) {
+  return name.toLowerCase().replace(/-/g, '_');
+}
+
+function buildServerIndex(mcpServers) {
+  const servers = (Array.isArray(mcpServers) ? mcpServers : [])
+    .filter((s) => s && typeof s.name === 'string' && s.name.length > 0)
+    .map((s) => ({
+      name: s.name,
+      norm: normalizeKey(s.name),
+      status: typeof s.status?.status === 'string' ? s.status.status : undefined,
+    }))
+    .sort((a, b) => b.name.length - a.name.length);
+
+  const byNorm = new Map();
+  for (const s of servers) {
+    if (!byNorm.has(s.norm)) byNorm.set(s.norm, s);
+  }
+  return { servers, byNorm };
+}
+
+function matchDirectMcpTool(toolName, serverIndex) {
+  for (const server of serverIndex.servers) {
+    const prefix = `${server.name}_`;
+    if (toolName.startsWith(prefix) && toolName.length > prefix.length) {
+      return { server, tool: toolName.slice(prefix.length) };
+    }
+  }
+  return undefined;
+}
+
+function matchCodeModeMcp(qualifiedTool, serverIndex) {
+  const dot = qualifiedTool.indexOf('.');
+  if (dot <= 0) return undefined;
+  const ns = qualifiedTool.slice(0, dot);
+  const rest = qualifiedTool.slice(dot + 1);
+  const server = serverIndex.byNorm.get(normalizeKey(ns));
+  if (!server) return undefined;
+  return { server, tool: rest };
+}
+
+function isPermissionError(error) {
+  if (!error) return false;
+  if (error.type === 'permission' || error.type === 'permission.denied') return true;
+  return typeof error.message === 'string' && PERMISSION_RE.test(error.message);
+}
+
+function textFromContent(content) {
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((part) => (part && part.type === 'text' && typeof part.text === 'string' ? part.text : ''))
+    .filter(Boolean)
+    .join('\n');
+}
+
+function extractMissingShellCommand(state) {
+  const exit = state?.metadata?.exit;
+  const text = [textFromContent(state?.content), typeof state?.error?.message === 'string' ? state.error.message : '']
+    .filter(Boolean)
+    .join('\n');
+
+  if (exit !== 127 && !/command\s+not\s+found/i.test(text)) return undefined;
+
+  for (const pattern of SHELL_CMD_NOT_FOUND_PATTERNS) {
+    const match = pattern.exec(text);
+    if (match?.[1]) return match[1];
+  }
+  if (exit === 127 && typeof state?.input?.command === 'string') {
+    const first = state.input.command.trim().split(/\s+/)[0];
+    if (first) return first;
+  }
+  return 'unknown';
+}
+
+function extractReferencedNamespaces(code) {
+  if (typeof code !== 'string' || !code) return [];
+  const seen = new Set();
+  const result = [];
+  for (const match of code.matchAll(TOOLS_ACCESS_RE)) {
+    const ns = match[1] ?? match[2] ?? match[3];
+    if (ns && !seen.has(ns)) {
+      seen.add(ns);
+      result.push(ns);
+    }
+  }
+  return result;
+}
+
+function handleSkillTool(part, bucket) {
+  const state = part.state ?? {};
+  const name =
+    (typeof state.input?.id === 'string' && state.input.id.trim()) ||
+    (typeof state.metadata?.name === 'string' && state.metadata.name.trim()) ||
+    undefined;
+
+  if (state.status === 'error') {
+    const err = state.error;
+    const label = name ?? 'skill';
+    if (isPermissionError(err)) {
+      addMiss(bucket, label, 'denied');
+      return;
+    }
+    if (typeof err?.message === 'string' && SKILL_NOT_FOUND_RE.test(err.message)) {
+      addMiss(bucket, label, 'not found');
+      return;
+    }
+    addItem(bucket, label, { error: true });
+    return;
+  }
+
+  if (name) addItem(bucket, name);
+}
+
+function handleSubagentTool(part, bucket) {
+  const state = part.state ?? {};
+  const name = (typeof state.input?.agent === 'string' && state.input.agent.trim()) || 'subagent';
+
+  if (state.status === 'error') {
+    if (isPermissionError(state.error)) {
+      addMiss(bucket, name, 'denied');
+      return;
+    }
+    if (typeof state.error?.message === 'string' && /\bnot\s+found|unknown\s+agent\b/i.test(state.error.message)) {
+      addMiss(bucket, name, 'not found');
+      return;
+    }
+    addItem(bucket, name, { error: true });
+    return;
+  }
+
+  addItem(bucket, name);
+}
+
+function handleExecuteTool(part, mcpBucket, codeModeBucket, serverIndex) {
+  const state = part.state ?? {};
+  const toolCalls = Array.isArray(state.metadata?.toolCalls) ? state.metadata.toolCalls : [];
+
+  if (toolCalls.length > 0) {
+    for (const call of toolCalls) {
+      if (!call || typeof call.tool !== 'string' || !call.tool) continue;
+      const isErr = call.status === 'error';
+      const mcpMatch = matchCodeModeMcp(call.tool, serverIndex);
+      if (mcpMatch) {
+        addItem(mcpBucket, `${mcpMatch.server.name} · ${mcpMatch.tool}`, {
+          error: isErr,
+          server: mcpMatch.server.name,
+        });
+      } else {
+        addItem(codeModeBucket, call.tool, { error: isErr });
+      }
+    }
+    return;
+  }
+
+  if (state.status === 'error') {
+    const err = state.error;
+    if (isPermissionError(err)) {
+      addMiss(codeModeBucket, 'execute', 'denied');
+      return;
+    }
+    const errMsg = typeof err?.message === 'string' ? err.message : '';
+    if (CODE_MODE_MISSING_RE.test(errMsg)) {
+      const namespaces = extractReferencedNamespaces(state.input?.code);
+      if (namespaces.length > 0) {
+        for (const ns of namespaces) {
+          const server = serverIndex.byNorm.get(normalizeKey(ns));
+          if (server) {
+            const reason = server.status === 'disabled' ? 'disabled' : 'not found';
+            addMiss(mcpBucket, server.name, reason, { server: server.name });
+          } else {
+            addMiss(codeModeBucket, ns, 'not found');
+          }
+        }
+        return;
+      }
+    }
+    addItem(codeModeBucket, 'execute', { error: true });
+    return;
+  }
+
+  addItem(codeModeBucket, 'execute');
+}
+
+function handleOtherTool(part, mcpBucket, toolsBucket, serverIndex) {
+  const state = part.state ?? {};
+  const toolName = part.name;
+  const mcpMatch = matchDirectMcpTool(toolName, serverIndex);
+
+  if (mcpMatch) {
+    const label = `${mcpMatch.server.name} · ${mcpMatch.tool}`;
+    if (state.status === 'error') {
+      if (isPermissionError(state.error)) {
+        addMiss(mcpBucket, label, 'denied', { server: mcpMatch.server.name });
+        return;
+      }
+      if (typeof state.error?.message === 'string' && UNKNOWN_TOOL_RE.test(state.error.message)) {
+        addMiss(mcpBucket, label, mcpMatch.server.status === 'disabled' ? 'disabled' : 'not found', {
+          server: mcpMatch.server.name,
+        });
+        return;
+      }
+      addItem(mcpBucket, label, { error: true, server: mcpMatch.server.name });
+      return;
+    }
+    addItem(mcpBucket, label, { server: mcpMatch.server.name });
+    return;
+  }
+
+  if (state.status === 'error') {
+    if (isPermissionError(state.error)) {
+      addMiss(toolsBucket, toolName, 'denied');
+      return;
+    }
+    if (typeof state.error?.message === 'string' && UNKNOWN_TOOL_RE.test(state.error.message)) {
+      addMiss(toolsBucket, toolName, 'not found');
+      return;
+    }
+    addItem(toolsBucket, toolName, { error: true });
+    return;
+  }
+
+  addItem(toolsBucket, toolName);
+  if (toolName === 'shell' && state.status === 'completed') {
+    const missingCmd = extractMissingShellCommand(state);
+    if (missingCmd !== undefined) {
+      addMiss(toolsBucket, `shell: ${missingCmd}`, 'cmd not found');
+    }
+  }
+}
+
+function chronologicalMessages(messages) {
+  if (!Array.isArray(messages) || messages.length < 2) return Array.isArray(messages) ? messages : [];
+  const first = messages[0]?.time?.created;
+  const last = messages[messages.length - 1]?.time?.created;
+  return typeof first === 'number' && typeof last === 'number' && first > last ? [...messages].reverse() : messages;
+}
+
+export function analyzeSessionUsage(messages, { mcpServers = [] } = {}) {
+  const serverIndex = buildServerIndex(mcpServers);
+  const skills = createBucket();
+  const mcp = createBucket();
+  const codeMode = createBucket();
+  const subagents = createBucket();
+  const tools = createBucket();
+
+  // Deduplicate adjacent user.skills attachment + type:'skill' message for the same manual activation.
+  const pendingManualSkills = new Set();
+
+  for (const msg of chronologicalMessages(messages)) {
+    if (!msg || typeof msg !== 'object') continue;
+
+    if (msg.type === 'user') {
+      pendingManualSkills.clear();
+      if (Array.isArray(msg.skills)) {
+        for (const attachment of msg.skills) {
+          const id =
+            (typeof attachment?.id === 'string' && attachment.id.trim()) ||
+            (typeof attachment?.skill === 'string' && attachment.skill.trim()) ||
+            (typeof attachment?.name === 'string' && attachment.name.trim());
+          if (id) {
+            addItem(skills, id);
+            pendingManualSkills.add(id);
+          }
+        }
+      }
+      continue;
+    }
+
+    if (msg.type === 'skill') {
+      const id =
+        (typeof msg.skill === 'string' && msg.skill.trim()) ||
+        (typeof msg.name === 'string' && msg.name.trim());
+      if (id) {
+        if (pendingManualSkills.has(id)) {
+          pendingManualSkills.delete(id);
+        } else {
+          addItem(skills, id);
+        }
+      }
+      continue;
+    }
+
+    pendingManualSkills.clear();
+    if (msg.type !== 'assistant' || !Array.isArray(msg.content)) continue;
+
+    for (const part of msg.content) {
+      if (!part || part.type !== 'tool' || typeof part.name !== 'string' || !part.name) continue;
+      if (part.name === 'skill') handleSkillTool(part, skills);
+      else if (part.name === 'subagent') handleSubagentTool(part, subagents);
+      else if (part.name === 'execute') handleExecuteTool(part, mcp, codeMode, serverIndex);
+      else handleOtherTool(part, mcp, tools, serverIndex);
+    }
+  }
+
+  const out = {
+    skills: finalizeBucket(skills),
+    mcp: finalizeBucket(mcp),
+    codeMode: finalizeBucket(codeMode),
+    subagents: finalizeBucket(subagents),
+    tools: finalizeBucket(tools),
+  };
+
+  const totalMisses = [out.skills, out.mcp, out.codeMode, out.subagents, out.tools].reduce(
+    (sum, bucket) => sum + bucket.misses.reduce((s, m) => s + m.count, 0),
+    0,
+  );
+  const totalCalls =
+    out.skills.totalCalls +
+    out.mcp.totalCalls +
+    out.codeMode.totalCalls +
+    out.subagents.totalCalls +
+    out.tools.totalCalls;
+
+  return {
+    ...out,
+    totalMisses,
+    isEmpty: totalCalls === 0 && totalMisses === 0,
+  };
+}

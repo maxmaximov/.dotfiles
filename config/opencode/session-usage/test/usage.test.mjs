@@ -1,0 +1,254 @@
+// test/usage.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { analyzeSessionUsage } from '../lib/usage.mjs';
+
+const MCP_SERVERS = [
+  { name: 'figma', status: { status: 'disabled' } },
+  { name: 'chrome', status: { status: 'disabled' } },
+  { name: 'chrome-devtools', status: { status: 'connected' } },
+  { name: 'youtrack', status: { status: 'disabled' } },
+];
+
+const toolPart = (name, state) => ({ type: 'tool', id: `call_${name}`, name, state, time: { created: 1 } });
+const assistantMsg = (...parts) => ({ id: 'msg_a', type: 'assistant', time: { created: 1 }, content: parts });
+
+test('analyzeSessionUsage handles empty or missing messages', () => {
+  for (const input of [undefined, []]) {
+    const res = analyzeSessionUsage(input, { mcpServers: MCP_SERVERS });
+    assert.equal(res.isEmpty, true);
+    assert.equal(res.totalMisses, 0);
+    assert.equal(res.skills.totalCalls, 0);
+    assert.equal(res.mcp.totalCalls, 0);
+    assert.equal(res.codeMode.totalCalls, 0);
+    assert.equal(res.subagents.totalCalls, 0);
+    assert.equal(res.tools.totalCalls, 0);
+  }
+});
+
+test('analyzeSessionUsage counts skills from tool calls and manual activations without double-counting', () => {
+  const messages = [
+    { id: 'u1', type: 'user', time: { created: 1 }, text: '/brainstorming', skills: [{ id: 'brainstorming', name: 'brainstorming' }] },
+    { id: 's1', type: 'skill', time: { created: 2 }, skill: 'brainstorming', name: 'brainstorming', text: '...' },
+    { id: 's2', type: 'skill', time: { created: 3 }, skill: 'glean-cli', name: 'glean-cli', text: '...' },
+    assistantMsg(
+      toolPart('skill', { status: 'completed', input: { id: 'opencode' }, metadata: { name: 'OpenCode' }, content: [] }),
+      toolPart('skill', { status: 'completed', input: { id: 'opencode' }, metadata: { name: 'OpenCode' }, content: [] }),
+    ),
+  ];
+
+  const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
+  assert.equal(res.isEmpty, false);
+  assert.equal(res.tools.totalCalls, 0);
+  assert.equal(res.skills.totalCalls, 4);
+  assert.deepEqual(res.skills.items, [
+    { name: 'opencode', calls: 2, errors: 0 },
+    { name: 'brainstorming', calls: 1, errors: 0 },
+    { name: 'glean-cli', calls: 1, errors: 0 },
+  ]);
+});
+
+test('analyzeSessionUsage deduplicates manual skill activation even in reverse-chronological order', () => {
+  const messages = [
+    { id: 's1', type: 'skill', time: { created: 2 }, skill: 'brainstorming', name: 'brainstorming', text: '...' },
+    { id: 'u1', type: 'user', time: { created: 1 }, text: '/brainstorming', skills: [{ id: 'brainstorming', name: 'brainstorming' }] },
+  ];
+
+  const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
+  assert.equal(res.skills.totalCalls, 1);
+  assert.deepEqual(res.skills.items, [{ name: 'brainstorming', calls: 1, errors: 0 }]);
+});
+
+test('analyzeSessionUsage routes direct and Code Mode MCP calls to mcp using longest server match', () => {
+  const messages = [
+    assistantMsg(
+      toolPart('chrome-devtools_fill', { status: 'completed', input: {}, metadata: {}, content: [] }),
+      toolPart('figma_get_screenshot', { status: 'completed', input: {}, metadata: {}, content: [] }),
+      toolPart('execute', {
+        status: 'completed',
+        input: { code: 'await tools.figma.get_screenshot(); await tools["chrome-devtools"].click(); await tools.chrome_devtools.click();' },
+        metadata: {
+          toolCalls: [
+            { tool: 'figma.get_screenshot', status: 'completed', input: {} },
+            { tool: 'chrome-devtools.click', status: 'completed', input: {} },
+            { tool: 'chrome_devtools.click', status: 'completed', input: {} },
+          ],
+        },
+        content: [],
+      }),
+    ),
+  ];
+
+  const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
+  assert.equal(res.tools.totalCalls, 0);
+  assert.equal(res.codeMode.totalCalls, 0);
+  assert.equal(res.mcp.totalCalls, 5);
+  assert.deepEqual(res.mcp.items, [
+    { name: 'chrome-devtools · click', server: 'chrome-devtools', calls: 2, errors: 0 },
+    { name: 'figma · get_screenshot', server: 'figma', calls: 2, errors: 0 },
+    { name: 'chrome-devtools · fill', server: 'chrome-devtools', calls: 1, errors: 0 },
+  ]);
+});
+
+test('analyzeSessionUsage routes non-MCP execute calls to codeMode without double-counting', () => {
+  const messages = [
+    assistantMsg(
+      toolPart('execute', {
+        status: 'completed',
+        input: { code: 'return await tools.automation.create({})' },
+        metadata: {
+          toolCalls: [
+            { tool: 'automation.create', status: 'completed', input: {} },
+            { tool: 'automation.create', status: 'error', input: {} },
+          ],
+        },
+        content: [],
+      }),
+      toolPart('execute', {
+        status: 'completed',
+        input: { code: 'return search("worktree")' },
+        metadata: { toolCalls: [] },
+        content: [],
+      }),
+    ),
+  ];
+
+  const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
+  assert.equal(res.tools.totalCalls, 0);
+  assert.equal(res.mcp.totalCalls, 0);
+  assert.equal(res.codeMode.totalCalls, 3);
+  assert.deepEqual(res.codeMode.items, [
+    { name: 'automation.create', calls: 2, errors: 1 },
+    { name: 'execute', calls: 1, errors: 0 },
+  ]);
+});
+
+test('analyzeSessionUsage routes subagent calls by agent name and excludes them from tools', () => {
+  const messages = [
+    assistantMsg(
+      toolPart('subagent', { status: 'completed', input: { agent: 'explore' }, metadata: {}, content: [] }),
+      toolPart('subagent', { status: 'completed', input: { agent: 'explore' }, metadata: {}, content: [] }),
+      toolPart('subagent', { status: 'completed', input: { agent: 'general' }, metadata: {}, content: [] }),
+    ),
+  ];
+
+  const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
+  assert.equal(res.tools.totalCalls, 0);
+  assert.equal(res.subagents.totalCalls, 3);
+  assert.deepEqual(res.subagents.items, [
+    { name: 'explore', calls: 2, errors: 0 },
+    { name: 'general', calls: 1, errors: 0 },
+  ]);
+});
+
+test('analyzeSessionUsage aggregates regular tools and counts non-miss errors inline', () => {
+  const messages = [
+    assistantMsg(
+      toolPart('read', { status: 'completed', input: { path: 'a.ts' }, metadata: {}, content: [] }),
+      toolPart('read', { status: 'error', input: { path: 'b.ts' }, error: { type: 'tool.execution', message: 'File not found: b.ts' } }),
+      toolPart('edit', { status: 'error', input: {}, error: { type: 'tool.execution', message: 'Could not find oldString in a.ts' } }),
+      toolPart('webfetch', { status: 'error', input: {}, error: { type: 'unknown', message: 'StatusCode: non 2xx status code (403 GET https://example.com)' } }),
+      toolPart('glob', { status: 'completed', input: { pattern: '*' }, metadata: {}, content: [] }),
+    ),
+  ];
+
+  const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
+  assert.equal(res.totalMisses, 0);
+  assert.equal(res.tools.totalCalls, 5);
+  assert.deepEqual(res.tools.items, [
+    { name: 'read', calls: 2, errors: 1 },
+    { name: 'edit', calls: 1, errors: 1 },
+    { name: 'glob', calls: 1, errors: 0 },
+    { name: 'webfetch', calls: 1, errors: 1 },
+  ]);
+});
+
+test('analyzeSessionUsage detects skill, subagent, tool, MCP, and Code Mode misses', () => {
+  const messages = [
+    assistantMsg(
+      toolPart('skill', { status: 'error', input: { id: 'missing-skill' }, error: { type: 'tool.execution', message: 'Skill not found: missing-skill' } }),
+      toolPart('skill', { status: 'error', input: { id: 'secret-skill' }, error: { type: 'permission', message: 'Permission denied for skill secret-skill' } }),
+      toolPart('subagent', { status: 'error', input: { agent: 'ci' }, error: { type: 'permission', message: 'Denied by permission rule' } }),
+      toolPart('ghost_tool', { status: 'error', input: {}, error: { type: 'tool.execution', message: 'Unknown tool: ghost_tool' } }),
+      toolPart('execute', {
+        status: 'error',
+        input: { code: 'return await tools.figma.get_screenshot({})' },
+        error: { type: 'tool.execution', message: "TypeError: Cannot read properties of undefined (reading 'get_screenshot')" },
+      }),
+      toolPart('execute', {
+        status: 'error',
+        input: { code: 'return await tools.jira.listIssues()' },
+        error: { type: 'tool.execution', message: "TypeError: Cannot read properties of undefined (reading 'listIssues')" },
+      }),
+    ),
+  ];
+
+  const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
+  assert.equal(res.totalMisses, 6);
+  assert.deepEqual(res.skills.misses, [
+    { name: 'missing-skill', reason: 'not found', count: 1 },
+    { name: 'secret-skill', reason: 'denied', count: 1 },
+  ]);
+  assert.deepEqual(res.subagents.misses, [
+    { name: 'ci', reason: 'denied', count: 1 },
+  ]);
+  assert.deepEqual(res.tools.misses, [
+    { name: 'ghost_tool', reason: 'not found', count: 1 },
+  ]);
+  assert.deepEqual(res.mcp.misses, [
+    { name: 'figma', server: 'figma', reason: 'disabled', count: 1 },
+  ]);
+  assert.deepEqual(res.codeMode.misses, [
+    { name: 'jira', reason: 'not found', count: 1 },
+  ]);
+});
+
+test('analyzeSessionUsage detects shell command not found (exit 127) without flagging normal exit 1', () => {
+  const messages = [
+    assistantMsg(
+      toolPart('shell', {
+        status: 'completed',
+        input: { command: 'yt issue list' },
+        metadata: { exit: 127 },
+        content: [{ type: 'text', text: 'zsh:1: command not found: yt\n' }],
+      }),
+      toolPart('shell', {
+        status: 'completed',
+        input: { command: 'bash -c "foo --bar"' },
+        metadata: { exit: 127 },
+        content: [{ type: 'text', text: 'bash: line 1: foo: command not found\n' }],
+      }),
+      toolPart('shell', {
+        status: 'completed',
+        input: { command: 'grep nope file.txt' },
+        metadata: { exit: 1 },
+        content: [{ type: 'text', text: '' }],
+      }),
+    ),
+  ];
+
+  const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
+  assert.equal(res.tools.totalCalls, 3);
+  assert.equal(res.totalMisses, 2);
+  assert.deepEqual(res.tools.misses, [
+    { name: 'shell: foo', reason: 'cmd not found', count: 1 },
+    { name: 'shell: yt', reason: 'cmd not found', count: 1 },
+  ]);
+});
+
+test('analyzeSessionUsage handles streaming and partial tool parts without throwing or false errors', () => {
+  const messages = [
+    assistantMsg(
+      { type: 'tool', id: 'p1', name: 'read', state: { status: 'streaming' }, time: { created: 1 } },
+      { type: 'tool', id: 'p2', name: 'skill', state: { status: 'running' }, time: { created: 2 } },
+      { type: 'tool', id: 'p3', name: 'subagent', state: { status: 'running', input: {} }, time: { created: 3 } },
+      { type: 'tool', id: 'p4', name: 'execute', state: { status: 'running', input: { code: '' } }, time: { created: 4 } },
+      { type: 'tool', id: 'p5', name: 'shell', state: undefined, time: { created: 5 } },
+    ),
+  ];
+
+  const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
+  assert.equal(res.totalMisses, 0);
+  assert.equal(res.tools.items.find((i) => i.name === 'read')?.errors, 0);
+  assert.equal(res.tools.items.find((i) => i.name === 'shell')?.errors, 0);
+});
