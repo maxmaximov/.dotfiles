@@ -431,6 +431,14 @@ function formatMissLine(miss, maxWidth) {
   return formatWithSuffix(INDENT, miss.name, suffix, maxWidth);
 }
 
+const SECTION_SPECS = [
+  { key: 'subagents', label: 'Subagents', unit: 'a' },
+  { key: 'skills', label: 'Skills', unit: 's' },
+  { key: 'mcp', label: 'MCP', unit: 'm' },
+  { key: 'codeMode', label: 'Code Mode', unit: 'cm' },
+  { key: 'tools', label: 'Tools', unit: 't' },
+];
+
 export function formatHeaderSummary(usage, { collapsed = true, maxWidth = DEFAULT_MAX_WIDTH } = {}) {
   if (!collapsed) {
     return { label: truncate('▼ Session usage', maxWidth), missBadge: undefined };
@@ -439,11 +447,10 @@ export function formatHeaderSummary(usage, { collapsed = true, maxWidth = DEFAUL
     return { label: truncate('▶ Session usage · empty', maxWidth), missBadge: undefined };
   }
   const parts = [];
-  if (usage.skills.totalCalls > 0) parts.push(`${usage.skills.totalCalls}s`);
-  if (usage.mcp.totalCalls > 0) parts.push(`${usage.mcp.totalCalls}m`);
-  if (usage.codeMode.totalCalls > 0) parts.push(`${usage.codeMode.totalCalls}cm`);
-  if (usage.subagents.totalCalls > 0) parts.push(`${usage.subagents.totalCalls}a`);
-  if (usage.tools.totalCalls > 0) parts.push(`${usage.tools.totalCalls}t`);
+  for (const spec of SECTION_SPECS) {
+    const count = usage[spec.key]?.totalCalls ?? 0;
+    if (count > 0) parts.push(`${count}${spec.unit}`);
+  }
 
   const missBadge =
     usage.totalMisses > 0 ? `· ${usage.totalMisses} ${usage.totalMisses === 1 ? 'miss' : 'misses'}` : undefined;
@@ -455,14 +462,6 @@ export function formatHeaderSummary(usage, { collapsed = true, maxWidth = DEFAUL
   const compact = counts ? `▶ Usage · ${counts}` : '▶ Usage';
   return { label: truncate(compact, budget), missBadge };
 }
-
-const SECTION_SPECS = [
-  { key: 'skills', label: 'Skills' },
-  { key: 'mcp', label: 'MCP' },
-  { key: 'codeMode', label: 'Code Mode' },
-  { key: 'subagents', label: 'Subagents' },
-  { key: 'tools', label: 'Tools' },
-];
 
 export function formatSidebarSections(usage, { maxWidth = DEFAULT_MAX_WIDTH } = {}) {
   if (!usage) return [];

@@ -410,7 +410,7 @@ test('formatHeaderSummary formats collapsed empty, collapsed populated, miss bad
     isEmpty: false,
   };
   assert.deepEqual(formatHeaderSummary(populated, { collapsed: true }), {
-    label: '▶ Usage · 2s 3m 1a 14t',
+    label: '▶ Usage · 1a 2s 3m 14t',
     missBadge: '· 1 miss',
   });
 
@@ -465,16 +465,16 @@ test('formatSidebarSections hides empty buckets, lists each item on its own line
   const sections = formatSidebarSections(usage, { maxWidth: 38 });
   assert.deepEqual(
     sections.map((s) => s.title),
-    ['Skills (2)', 'MCP (2)', 'Subagents (2)', 'Tools (14)'],
+    ['Subagents (2)', 'Skills (2)', 'MCP (2)', 'Tools (14)'],
   );
   assert.deepEqual(sections[0].lines, [
+    { text: '  explore ×2', tone: 'muted' },
+    { text: '  ci · denied ×2', tone: 'error' },
+  ]);
+  assert.deepEqual(sections[1].lines, [
     { text: '  brainstorming ×1', tone: 'muted' },
     { text: '  opencode ×1', tone: 'muted' },
     { text: '  missing-skill · not found', tone: 'warning' },
-  ]);
-  assert.deepEqual(sections[2].lines, [
-    { text: '  explore ×2', tone: 'muted' },
-    { text: '  ci · denied ×2', tone: 'error' },
   ]);
   assert.deepEqual(sections[3].lines, [
     { text: '  read ×6', tone: 'muted' },
