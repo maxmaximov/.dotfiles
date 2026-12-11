@@ -12,6 +12,8 @@ const SHELL_CMD_NOT_FOUND_PATTERNS = [
   /(?:^|:\s+)([^\s'":;]+):\s*command\s+not\s+found/im,
   /(?:^|:\s+)([^\s'":;]+):\s*not\s+found\b/im,
 ];
+const STRICT_SHELL_LINE_RE =
+  /^(?:zsh|bash|sh|dash|fish)(?::\s*line\s*\d+|:\d+)?:\s*(?:command\s+not\s+found:\s*([^\s'":;]+)|([^\s'":;]+):\s*(?:command\s+)?not\s+found\b)/im;
 
 function createBucket() {
   return { items: new Map(), misses: new Map(), totalCalls: 0 };
@@ -105,21 +107,26 @@ function textFromContent(content) {
 
 function extractMissingShellCommand(state) {
   const exit = state?.metadata?.exit;
+  if (exit === 0) return undefined;
+
   const text = [textFromContent(state?.content), typeof state?.error?.message === 'string' ? state.error.message : '']
     .filter(Boolean)
     .join('\n');
 
-  if (exit !== 127 && !/command\s+not\s+found/i.test(text)) return undefined;
+  if (exit === 127) {
+    for (const pattern of SHELL_CMD_NOT_FOUND_PATTERNS) {
+      const match = pattern.exec(text);
+      if (match?.[1]) return match[1];
+    }
+    if (typeof state?.input?.command === 'string') {
+      const first = state.input.command.trim().split(/\s+/)[0];
+      if (first) return first;
+    }
+    return 'unknown';
+  }
 
-  for (const pattern of SHELL_CMD_NOT_FOUND_PATTERNS) {
-    const match = pattern.exec(text);
-    if (match?.[1]) return match[1];
-  }
-  if (exit === 127 && typeof state?.input?.command === 'string') {
-    const first = state.input.command.trim().split(/\s+/)[0];
-    if (first) return first;
-  }
-  return 'unknown';
+  const strict = STRICT_SHELL_LINE_RE.exec(text);
+  return strict?.[1] ?? strict?.[2] ?? undefined;
 }
 
 function extractReferencedNamespaces(code) {

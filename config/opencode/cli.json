@@ -50,6 +50,7 @@
       }
     },
     "./link-cursor",
-    "./inline-image"
+    "./inline-image",
+    "./session-usage"
   ]
 }

@@ -236,6 +236,29 @@ test('analyzeSessionUsage detects shell command not found (exit 127) without fla
   ]);
 });
 
+test('analyzeSessionUsage ignores "command not found" text when shell exits 0', () => {
+  const messages = [
+    assistantMsg(
+      toolPart('shell', {
+        status: 'completed',
+        input: { command: 'node --test usage.test.mjs' },
+        metadata: { exit: 0 },
+        content: [{ type: 'text', text: '✔ detects shell command not found (exit 127)\nzsh:1: command not found: yt\n' }],
+      }),
+      toolPart('shell', {
+        status: 'completed',
+        input: { command: 'grep "command not found" file.txt' },
+        metadata: { exit: 1 },
+        content: [{ type: 'text', text: 'some prose mentioning command not found here\n' }],
+      }),
+    ),
+  ];
+
+  const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
+  assert.equal(res.totalMisses, 0);
+  assert.deepEqual(res.tools.misses, []);
+});
+
 test('analyzeSessionUsage handles streaming and partial tool parts without throwing or false errors', () => {
   const messages = [
     assistantMsg(
