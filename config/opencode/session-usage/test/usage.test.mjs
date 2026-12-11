@@ -378,11 +378,11 @@ test('analyzeSessionUsage handles streaming and partial tool parts without throw
 test('formatHeaderSummary formats collapsed empty, collapsed populated, miss badge, and expanded states', () => {
   const empty = analyzeSessionUsage([]);
   assert.deepEqual(formatHeaderSummary(empty, { collapsed: true }), {
-    label: '▸ Session usage · empty',
+    label: '▶ Session usage · empty',
     missBadge: undefined,
   });
   assert.deepEqual(formatHeaderSummary(empty, { collapsed: false }), {
-    label: '▾ Session usage',
+    label: '▼ Session usage',
     missBadge: undefined,
   });
 
@@ -396,7 +396,7 @@ test('formatHeaderSummary formats collapsed empty, collapsed populated, miss bad
     isEmpty: false,
   };
   assert.deepEqual(formatHeaderSummary(compactFit, { collapsed: true }), {
-    label: '▸ Session usage · 2s 14t',
+    label: '▶ Session usage · 2s 14t',
     missBadge: '· 1 miss',
   });
 
@@ -410,7 +410,7 @@ test('formatHeaderSummary formats collapsed empty, collapsed populated, miss bad
     isEmpty: false,
   };
   assert.deepEqual(formatHeaderSummary(populated, { collapsed: true }), {
-    label: '▸ Usage · 2s 3m 1a 14t',
+    label: '▶ Usage · 2s 3m 1a 14t',
     missBadge: '· 1 miss',
   });
 
@@ -422,12 +422,12 @@ test('formatHeaderSummary formats collapsed empty, collapsed populated, miss bad
     `collapsed header + miss badge exceeds 38 cols: "${multiHeader.label} ${multiHeader.missBadge}"`,
   );
   assert.deepEqual(formatHeaderSummary(multiMiss, { collapsed: false }), {
-    label: '▾ Session usage',
+    label: '▼ Session usage',
     missBadge: undefined,
   });
 });
 
-test('formatSidebarSections hides empty buckets, packs tools compactly, and highlights misses', () => {
+test('formatSidebarSections hides empty buckets, lists each item on its own line, and highlights misses', () => {
   const usage = {
     skills: {
       totalCalls: 2,
@@ -477,7 +477,9 @@ test('formatSidebarSections hides empty buckets, packs tools compactly, and high
     { text: '  ci · denied ×2', tone: 'error' },
   ]);
   assert.deepEqual(sections[3].lines, [
-    { text: '  read ×6 · shell ×5 (1 err) · edit ×2', tone: 'muted' },
+    { text: '  read ×6', tone: 'muted' },
+    { text: '  shell ×5 (1 err)', tone: 'muted' },
+    { text: '  edit ×2', tone: 'muted' },
     { text: '  glob ×1', tone: 'muted' },
     { text: '  shell: foo · cmd not found', tone: 'warning' },
   ]);

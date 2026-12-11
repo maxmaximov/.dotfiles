@@ -419,11 +419,6 @@ function formatWithSuffix(prefix, name, suffix, maxWidth) {
   return truncate(full, maxWidth);
 }
 
-function formatItemToken(item) {
-  const err = item.errors > 0 ? ` (${item.errors} err)` : '';
-  return `${item.name} ×${item.calls}${err}`;
-}
-
 function formatItemLine(item, maxWidth) {
   const err = item.errors > 0 ? ` (${item.errors} err)` : '';
   const suffix = ` ×${item.calls}${err}`;
@@ -436,33 +431,12 @@ function formatMissLine(miss, maxWidth) {
   return formatWithSuffix(INDENT, miss.name, suffix, maxWidth);
 }
 
-function packTokens(items, maxWidth) {
-  const lines = [];
-  let current = '';
-  for (const item of items) {
-    const token = formatItemToken(item);
-    if (!current) {
-      current = formatItemLine(item, maxWidth);
-      continue;
-    }
-    const candidate = `${current} · ${token}`;
-    if (candidate.length <= maxWidth) {
-      current = candidate;
-    } else {
-      lines.push(current);
-      current = formatItemLine(item, maxWidth);
-    }
-  }
-  if (current) lines.push(current);
-  return lines;
-}
-
 export function formatHeaderSummary(usage, { collapsed = true, maxWidth = DEFAULT_MAX_WIDTH } = {}) {
   if (!collapsed) {
-    return { label: truncate('▾ Session usage', maxWidth), missBadge: undefined };
+    return { label: truncate('▼ Session usage', maxWidth), missBadge: undefined };
   }
   if (!usage || usage.isEmpty) {
-    return { label: truncate('▸ Session usage · empty', maxWidth), missBadge: undefined };
+    return { label: truncate('▶ Session usage · empty', maxWidth), missBadge: undefined };
   }
   const parts = [];
   if (usage.skills.totalCalls > 0) parts.push(`${usage.skills.totalCalls}s`);
@@ -475,19 +449,19 @@ export function formatHeaderSummary(usage, { collapsed = true, maxWidth = DEFAUL
     usage.totalMisses > 0 ? `· ${usage.totalMisses} ${usage.totalMisses === 1 ? 'miss' : 'misses'}` : undefined;
   const budget = missBadge ? Math.max(0, maxWidth - missBadge.length - 1) : maxWidth;
   const counts = parts.join(' ');
-  const full = counts ? `▸ Session usage · ${counts}` : '▸ Session usage';
+  const full = counts ? `▶ Session usage · ${counts}` : '▶ Session usage';
   if (full.length <= budget) return { label: full, missBadge };
 
-  const compact = counts ? `▸ Usage · ${counts}` : '▸ Usage';
+  const compact = counts ? `▶ Usage · ${counts}` : '▶ Usage';
   return { label: truncate(compact, budget), missBadge };
 }
 
 const SECTION_SPECS = [
-  { key: 'skills', label: 'Skills', compact: false },
-  { key: 'mcp', label: 'MCP', compact: false },
-  { key: 'codeMode', label: 'Code Mode', compact: false },
-  { key: 'subagents', label: 'Subagents', compact: false },
-  { key: 'tools', label: 'Tools', compact: true },
+  { key: 'skills', label: 'Skills' },
+  { key: 'mcp', label: 'MCP' },
+  { key: 'codeMode', label: 'Code Mode' },
+  { key: 'subagents', label: 'Subagents' },
+  { key: 'tools', label: 'Tools' },
 ];
 
 export function formatSidebarSections(usage, { maxWidth = DEFAULT_MAX_WIDTH } = {}) {
@@ -498,17 +472,7 @@ export function formatSidebarSections(usage, { maxWidth = DEFAULT_MAX_WIDTH } = 
     const bucket = usage[spec.key];
     if (!bucket || (bucket.items.length === 0 && bucket.misses.length === 0)) continue;
 
-    const lines = [];
-    if (spec.compact) {
-      for (const text of packTokens(bucket.items, maxWidth)) {
-        lines.push({ text, tone: 'muted' });
-      }
-    } else {
-      for (const item of bucket.items) {
-        lines.push({ text: formatItemLine(item, maxWidth), tone: 'muted' });
-      }
-    }
-
+    const lines = bucket.items.map((item) => ({ text: formatItemLine(item, maxWidth), tone: 'muted' }));
     for (const miss of bucket.misses) {
       lines.push({
         text: formatMissLine(miss, maxWidth),
