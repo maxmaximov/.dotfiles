@@ -367,3 +367,121 @@ export function analyzeSessionUsage(messages, { mcpServers = [] } = {}) {
     isEmpty: totalCalls === 0 && totalMisses === 0,
   };
 }
+
+const DEFAULT_MAX_WIDTH = 38;
+const INDENT = '  ';
+
+function truncate(text, maxWidth) {
+  if (text.length <= maxWidth) return text;
+  if (maxWidth <= 1) return '…'.slice(0, Math.max(0, maxWidth));
+  return `${text.slice(0, maxWidth - 1)}…`;
+}
+
+function formatWithSuffix(prefix, name, suffix, maxWidth) {
+  const full = `${prefix}${name}${suffix}`;
+  if (full.length <= maxWidth) return full;
+  const available = maxWidth - prefix.length - suffix.length;
+  if (available >= 4) return `${prefix}${truncate(name, available)}${suffix}`;
+  return truncate(full, maxWidth);
+}
+
+function formatItemToken(item) {
+  const err = item.errors > 0 ? ` (${item.errors} err)` : '';
+  return `${item.name} ×${item.calls}${err}`;
+}
+
+function formatItemLine(item, maxWidth) {
+  const err = item.errors > 0 ? ` (${item.errors} err)` : '';
+  const suffix = ` ×${item.calls}${err}`;
+  return formatWithSuffix(INDENT, item.name, suffix, maxWidth);
+}
+
+function formatMissLine(miss, maxWidth) {
+  const count = miss.count > 1 ? ` ×${miss.count}` : '';
+  const suffix = ` · ${miss.reason}${count}`;
+  return formatWithSuffix(INDENT, miss.name, suffix, maxWidth);
+}
+
+function packTokens(items, maxWidth) {
+  const lines = [];
+  let current = '';
+  for (const item of items) {
+    const token = formatItemToken(item);
+    if (!current) {
+      current = formatItemLine(item, maxWidth);
+      continue;
+    }
+    const candidate = `${current} · ${token}`;
+    if (candidate.length <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = formatItemLine(item, maxWidth);
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+export function formatHeaderSummary(usage, { collapsed = true } = {}) {
+  if (!collapsed) {
+    return { label: '▾ Session usage', missBadge: undefined };
+  }
+  if (!usage || usage.isEmpty) {
+    return { label: '▸ Session usage · empty', missBadge: undefined };
+  }
+  const parts = [];
+  if (usage.skills.totalCalls > 0) parts.push(`${usage.skills.totalCalls}s`);
+  if (usage.mcp.totalCalls > 0) parts.push(`${usage.mcp.totalCalls}m`);
+  if (usage.codeMode.totalCalls > 0) parts.push(`${usage.codeMode.totalCalls}cm`);
+  if (usage.subagents.totalCalls > 0) parts.push(`${usage.subagents.totalCalls}a`);
+  if (usage.tools.totalCalls > 0) parts.push(`${usage.tools.totalCalls}t`);
+
+  const label = parts.length > 0 ? `▸ Session usage · ${parts.join(' ')}` : '▸ Session usage';
+  const missBadge =
+    usage.totalMisses > 0 ? `· ${usage.totalMisses} ${usage.totalMisses === 1 ? 'miss' : 'misses'}` : undefined;
+  return { label, missBadge };
+}
+
+const SECTION_SPECS = [
+  { key: 'skills', label: 'Skills', compact: false },
+  { key: 'mcp', label: 'MCP', compact: false },
+  { key: 'codeMode', label: 'Code Mode', compact: false },
+  { key: 'subagents', label: 'Subagents', compact: false },
+  { key: 'tools', label: 'Tools', compact: true },
+];
+
+export function formatSidebarSections(usage, { maxWidth = DEFAULT_MAX_WIDTH } = {}) {
+  if (!usage) return [];
+  const sections = [];
+
+  for (const spec of SECTION_SPECS) {
+    const bucket = usage[spec.key];
+    if (!bucket || (bucket.items.length === 0 && bucket.misses.length === 0)) continue;
+
+    const lines = [];
+    if (spec.compact) {
+      for (const text of packTokens(bucket.items, maxWidth)) {
+        lines.push({ text, tone: 'muted' });
+      }
+    } else {
+      for (const item of bucket.items) {
+        lines.push({ text: formatItemLine(item, maxWidth), tone: 'muted' });
+      }
+    }
+
+    for (const miss of bucket.misses) {
+      lines.push({
+        text: formatMissLine(miss, maxWidth),
+        tone: miss.reason === 'denied' ? 'error' : 'warning',
+      });
+    }
+
+    sections.push({
+      title: `${spec.label} (${bucket.totalCalls})`,
+      lines,
+    });
+  }
+
+  return sections;
+}

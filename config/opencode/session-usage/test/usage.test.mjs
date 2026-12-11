@@ -1,7 +1,7 @@
 // test/usage.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeSessionUsage } from '../lib/usage.mjs';
+import { analyzeSessionUsage, formatHeaderSummary, formatSidebarSections } from '../lib/usage.mjs';
 
 const MCP_SERVERS = [
   { name: 'figma', status: { status: 'disabled' } },
@@ -251,4 +251,119 @@ test('analyzeSessionUsage handles streaming and partial tool parts without throw
   assert.equal(res.totalMisses, 0);
   assert.equal(res.tools.items.find((i) => i.name === 'read')?.errors, 0);
   assert.equal(res.tools.items.find((i) => i.name === 'shell')?.errors, 0);
+});
+
+test('formatHeaderSummary formats collapsed empty, collapsed populated, miss badge, and expanded states', () => {
+  const empty = analyzeSessionUsage([]);
+  assert.deepEqual(formatHeaderSummary(empty, { collapsed: true }), {
+    label: '▸ Session usage · empty',
+    missBadge: undefined,
+  });
+  assert.deepEqual(formatHeaderSummary(empty, { collapsed: false }), {
+    label: '▾ Session usage',
+    missBadge: undefined,
+  });
+
+  const populated = {
+    skills: { totalCalls: 2, items: [], misses: [] },
+    mcp: { totalCalls: 3, items: [], misses: [] },
+    codeMode: { totalCalls: 0, items: [], misses: [] },
+    subagents: { totalCalls: 1, items: [], misses: [] },
+    tools: { totalCalls: 14, items: [], misses: [] },
+    totalMisses: 1,
+    isEmpty: false,
+  };
+  assert.deepEqual(formatHeaderSummary(populated, { collapsed: true }), {
+    label: '▸ Session usage · 2s 3m 1a 14t',
+    missBadge: '· 1 miss',
+  });
+
+  const multiMiss = { ...populated, codeMode: { totalCalls: 2, items: [], misses: [] }, totalMisses: 3 };
+  assert.deepEqual(formatHeaderSummary(multiMiss, { collapsed: true }), {
+    label: '▸ Session usage · 2s 3m 2cm 1a 14t',
+    missBadge: '· 3 misses',
+  });
+  assert.deepEqual(formatHeaderSummary(multiMiss, { collapsed: false }), {
+    label: '▾ Session usage',
+    missBadge: undefined,
+  });
+});
+
+test('formatSidebarSections hides empty buckets, packs tools compactly, and highlights misses', () => {
+  const usage = {
+    skills: {
+      totalCalls: 2,
+      items: [
+        { name: 'brainstorming', calls: 1, errors: 0 },
+        { name: 'opencode', calls: 1, errors: 0 },
+      ],
+      misses: [{ name: 'missing-skill', reason: 'not found', count: 1 }],
+    },
+    mcp: {
+      totalCalls: 2,
+      items: [{ name: 'figma · get_screenshot', server: 'figma', calls: 2, errors: 0 }],
+      misses: [],
+    },
+    codeMode: { totalCalls: 0, items: [], misses: [] },
+    subagents: {
+      totalCalls: 2,
+      items: [{ name: 'explore', calls: 2, errors: 0 }],
+      misses: [{ name: 'ci', reason: 'denied', count: 2 }],
+    },
+    tools: {
+      totalCalls: 14,
+      items: [
+        { name: 'read', calls: 6, errors: 0 },
+        { name: 'shell', calls: 5, errors: 1 },
+        { name: 'edit', calls: 2, errors: 0 },
+        { name: 'glob', calls: 1, errors: 0 },
+      ],
+      misses: [{ name: 'shell: foo', reason: 'cmd not found', count: 1 }],
+    },
+    totalMisses: 4,
+    isEmpty: false,
+  };
+
+  const sections = formatSidebarSections(usage, { maxWidth: 38 });
+  assert.deepEqual(
+    sections.map((s) => s.title),
+    ['Skills (2)', 'MCP (2)', 'Subagents (2)', 'Tools (14)'],
+  );
+  assert.deepEqual(sections[0].lines, [
+    { text: '  brainstorming ×1', tone: 'muted' },
+    { text: '  opencode ×1', tone: 'muted' },
+    { text: '  missing-skill · not found', tone: 'warning' },
+  ]);
+  assert.deepEqual(sections[2].lines, [
+    { text: '  explore ×2', tone: 'muted' },
+    { text: '  ci · denied ×2', tone: 'error' },
+  ]);
+  assert.deepEqual(sections[3].lines, [
+    { text: '  read ×6 · shell ×5 (1 err) · edit ×2', tone: 'muted' },
+    { text: '  glob ×1', tone: 'muted' },
+    { text: '  shell: foo · cmd not found', tone: 'warning' },
+  ]);
+});
+
+test('formatSidebarSections truncates long names to fit maxWidth', () => {
+  const usage = {
+    skills: { totalCalls: 0, items: [], misses: [] },
+    mcp: {
+      totalCalls: 1,
+      items: [{ name: 'chrome-devtools · very_long_screenshot_capture_tool_name', server: 'chrome-devtools', calls: 12, errors: 1 }],
+      misses: [{ name: 'super-long-disabled-mcp-server-identifier', server: 'x', reason: 'disabled', count: 1 }],
+    },
+    codeMode: { totalCalls: 0, items: [], misses: [] },
+    subagents: { totalCalls: 0, items: [], misses: [] },
+    tools: { totalCalls: 0, items: [], misses: [] },
+    totalMisses: 1,
+    isEmpty: false,
+  };
+
+  const sections = formatSidebarSections(usage, { maxWidth: 38 });
+  assert.equal(sections.length, 1);
+  for (const line of sections[0].lines) {
+    assert.ok(line.text.length <= 38, `line exceeds 38 chars: "${line.text}" (${line.text.length})`);
+    assert.ok(line.text.includes('…'), `expected truncation ellipsis in "${line.text}"`);
+  }
 });
