@@ -259,6 +259,105 @@ test('analyzeSessionUsage ignores "command not found" text when shell exits 0', 
   assert.deepEqual(res.tools.misses, []);
 });
 
+test('analyzeSessionUsage detects Code Mode failures reported as completed with metadata.error', () => {
+  const messages = [
+    assistantMsg(
+      toolPart('execute', {
+        status: 'completed',
+        input: { code: 'return await tools.figma.get_screenshot({})' },
+        metadata: { error: true, toolCalls: [] },
+        content: [{ type: 'text', text: "TypeError: Cannot read properties of undefined (reading 'get_screenshot')" }],
+      }),
+      toolPart('execute', {
+        status: 'completed',
+        input: {
+          code: 'await tools["chrome-devtools"].click({});\n// tools.youtrack.list()\nreturn await tools.figma.get_metadata({});',
+        },
+        metadata: {
+          error: true,
+          toolCalls: [{ tool: 'chrome-devtools.click', status: 'completed', input: {} }],
+        },
+        content: [{ type: 'text', text: "TypeError: Cannot read properties of undefined (reading 'get_metadata')" }],
+      }),
+    ),
+  ];
+
+  const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
+  assert.equal(res.codeMode.totalCalls, 0);
+  assert.deepEqual(res.mcp.items, [{ name: 'chrome-devtools · click', server: 'chrome-devtools', calls: 1, errors: 0 }]);
+  assert.deepEqual(res.mcp.misses, [{ name: 'figma', server: 'figma', reason: 'disabled', count: 2 }]);
+  assert.equal(res.totalMisses, 2);
+});
+
+test('analyzeSessionUsage does not blame unrelated namespaces in comments on generic execute errors', () => {
+  const messages = [
+    assistantMsg(
+      toolPart('execute', {
+        status: 'completed',
+        input: { code: '// tools.figma.get_screenshot()\nconst x = {}; return x.missing();' },
+        metadata: { error: true, toolCalls: [] },
+        content: [{ type: 'text', text: 'TypeError: x.missing is not a function' }],
+      }),
+    ),
+  ];
+
+  const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
+  assert.equal(res.totalMisses, 0);
+  assert.deepEqual(res.mcp.misses, []);
+  assert.deepEqual(res.codeMode.items, [{ name: 'execute', calls: 1, errors: 1 }]);
+});
+
+test('analyzeSessionUsage requires both exit 127 and command-not-found diagnostic for shell misses', () => {
+  const messages = [
+    assistantMsg(
+      toolPart('shell', {
+        status: 'completed',
+        input: { command: "sh -c 'exit 127'" },
+        metadata: { exit: 127 },
+        content: [{ type: 'text', text: '' }],
+      }),
+      toolPart('shell', {
+        status: 'completed',
+        input: { command: 'echo "bash: foo: command not found" && exit 1' },
+        metadata: { exit: 1 },
+        content: [{ type: 'text', text: 'bash: foo: command not found\n' }],
+      }),
+    ),
+  ];
+
+  const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
+  assert.equal(res.totalMisses, 0);
+  assert.deepEqual(res.tools.misses, []);
+});
+
+test('analyzeSessionUsage recognizes actual OpenCode v2.5.1 miss error messages', () => {
+  const messages = [
+    assistantMsg(
+      toolPart('skill', {
+        status: 'error',
+        input: { id: 'nonexistent-skill' },
+        error: { type: 'tool.execution', message: 'Unable to load skill nonexistent-skill' },
+      }),
+      toolPart('nonexistent_tool', {
+        status: 'error',
+        input: {},
+        error: { type: 'tool.execution', message: 'No tool named "nonexistent_tool" is currently available' },
+      }),
+      toolPart('figma_get_screenshot', {
+        status: 'error',
+        input: {},
+        error: { type: 'tool.execution', message: 'MCP server "figma" is not available' },
+      }),
+    ),
+  ];
+
+  const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
+  assert.equal(res.totalMisses, 3);
+  assert.deepEqual(res.skills.misses, [{ name: 'nonexistent-skill', reason: 'not found', count: 1 }]);
+  assert.deepEqual(res.tools.misses, [{ name: 'nonexistent_tool', reason: 'not found', count: 1 }]);
+  assert.deepEqual(res.mcp.misses, [{ name: 'figma · get_screenshot', server: 'figma', reason: 'disabled', count: 1 }]);
+});
+
 test('analyzeSessionUsage handles streaming and partial tool parts without throwing or false errors', () => {
   const messages = [
     assistantMsg(
@@ -287,6 +386,20 @@ test('formatHeaderSummary formats collapsed empty, collapsed populated, miss bad
     missBadge: undefined,
   });
 
+  const compactFit = {
+    skills: { totalCalls: 2, items: [], misses: [] },
+    mcp: { totalCalls: 0, items: [], misses: [] },
+    codeMode: { totalCalls: 0, items: [], misses: [] },
+    subagents: { totalCalls: 0, items: [], misses: [] },
+    tools: { totalCalls: 14, items: [], misses: [] },
+    totalMisses: 1,
+    isEmpty: false,
+  };
+  assert.deepEqual(formatHeaderSummary(compactFit, { collapsed: true }), {
+    label: '▸ Session usage · 2s 14t',
+    missBadge: '· 1 miss',
+  });
+
   const populated = {
     skills: { totalCalls: 2, items: [], misses: [] },
     mcp: { totalCalls: 3, items: [], misses: [] },
@@ -297,15 +410,17 @@ test('formatHeaderSummary formats collapsed empty, collapsed populated, miss bad
     isEmpty: false,
   };
   assert.deepEqual(formatHeaderSummary(populated, { collapsed: true }), {
-    label: '▸ Session usage · 2s 3m 1a 14t',
+    label: '▸ Usage · 2s 3m 1a 14t',
     missBadge: '· 1 miss',
   });
 
   const multiMiss = { ...populated, codeMode: { totalCalls: 2, items: [], misses: [] }, totalMisses: 3 };
-  assert.deepEqual(formatHeaderSummary(multiMiss, { collapsed: true }), {
-    label: '▸ Session usage · 2s 3m 2cm 1a 14t',
-    missBadge: '· 3 misses',
-  });
+  const multiHeader = formatHeaderSummary(multiMiss, { collapsed: true, maxWidth: 38 });
+  assert.equal(multiHeader.missBadge, '· 3 misses');
+  assert.ok(
+    multiHeader.label.length + 1 + multiHeader.missBadge.length <= 38,
+    `collapsed header + miss badge exceeds 38 cols: "${multiHeader.label} ${multiHeader.missBadge}"`,
+  );
   assert.deepEqual(formatHeaderSummary(multiMiss, { collapsed: false }), {
     label: '▾ Session usage',
     missBadge: undefined,

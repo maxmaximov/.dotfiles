@@ -2,10 +2,14 @@
 // Pure analyzer for current-session OpenCode usage (skills, MCP, Code Mode, subagents, tools).
 
 const PERMISSION_RE = /\b(permission\s+denied|denied\s+by\s+permission|not\s+allowed|forbidden)\b/i;
-const UNKNOWN_TOOL_RE = /\b(unknown\s+tool|tool\b[^.\n]*\bnot\s+found|no\s+such\s+tool)\b/i;
-const SKILL_NOT_FOUND_RE = /\b(skill\b[^.\n]*\bnot\s+found|not\s+found|no\s+such\s+skill)\b/i;
-const CODE_MODE_MISSING_RE = /(cannot\s+read\s+properties\s+of\s+undefined|is\s+not\s+a\s+function|undefined\s+is\s+not\s+an\s+object|unknown\s+(tool|namespace)|not\s+found)/i;
-const TOOLS_ACCESS_RE = /\btools(?:\.([a-zA-Z_$][\w$-]*)|\['([^']+)'\]|\["([^"]+)"\])/g;
+const UNKNOWN_TOOL_RE =
+  /\b(unknown\s+tool|tool\b[^.\n]*\bnot\s+found|no\s+such\s+tool|no\s+tool\s+named\b[^.\n]*\bavailable|mcp\s+server\b[^.\n]*\bnot\s+available)\b/i;
+const SKILL_NOT_FOUND_RE = /\b(skill\b[^.\n]*\bnot\s+found|not\s+found|no\s+such\s+skill|unable\s+to\s+load\s+skill)\b/i;
+const CODE_MODE_PROP_RE = /reading\s+['"]([^'"]+)['"]|\btools(?:\.([a-zA-Z_$][\w$-]*)|\['([^']+)'\]|\["([^"]+)"\])\s*(?:\.([a-zA-Z_$][\w$-]*)|\['([^']+)'\]|\["([^"]+)"\])\s+is\s+not\s+a\s+function/i;
+const CODE_MODE_NAMED_MCP_RE = /mcp\s+server\s+["']([^"']+)["']\s+is\s+not\s+available/i;
+const CODE_MODE_NAMED_TOOL_RE = /no\s+tool\s+named\s+["']([^"']+)["']\s+is\s+currently\s+available/i;
+const TOOLS_MEMBER_RE =
+  /\btools(?:\.([a-zA-Z_$][\w$-]*)|\['([^']+)'\]|\["([^"]+)"\])\s*(?:\.([a-zA-Z_$][\w$-]*)|\['([^']+)'\]|\["([^"]+)"\])/g;
 
 const SHELL_CMD_NOT_FOUND_PATTERNS = [
   /command\s+not\s+found:\s*([^\s'":;]+)/i,
@@ -107,40 +111,55 @@ function textFromContent(content) {
 
 function extractMissingShellCommand(state) {
   const exit = state?.metadata?.exit;
-  if (exit === 0) return undefined;
-
   const text = [textFromContent(state?.content), typeof state?.error?.message === 'string' ? state.error.message : '']
     .filter(Boolean)
     .join('\n');
 
-  if (exit === 127) {
+  if (typeof exit === 'number') {
+    if (exit !== 127) return undefined;
     for (const pattern of SHELL_CMD_NOT_FOUND_PATTERNS) {
       const match = pattern.exec(text);
       if (match?.[1]) return match[1];
     }
-    if (typeof state?.input?.command === 'string') {
-      const first = state.input.command.trim().split(/\s+/)[0];
-      if (first) return first;
-    }
-    return 'unknown';
+    return undefined;
   }
 
   const strict = STRICT_SHELL_LINE_RE.exec(text);
   return strict?.[1] ?? strict?.[2] ?? undefined;
 }
 
-function extractReferencedNamespaces(code) {
-  if (typeof code !== 'string' || !code) return [];
-  const seen = new Set();
-  const result = [];
-  for (const match of code.matchAll(TOOLS_ACCESS_RE)) {
+function stripJsComments(code) {
+  return code.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+}
+
+function findMissingCodeModeTarget(errMsg, code, succeededNamespaces) {
+  const namedMcp = CODE_MODE_NAMED_MCP_RE.exec(errMsg);
+  if (namedMcp?.[1]) return { ns: namedMcp[1] };
+
+  const namedTool = CODE_MODE_NAMED_TOOL_RE.exec(errMsg);
+  if (namedTool?.[1]) {
+    const dot = namedTool[1].indexOf('.');
+    return { ns: dot > 0 ? namedTool[1].slice(0, dot) : namedTool[1] };
+  }
+
+  const propMatch = CODE_MODE_PROP_RE.exec(errMsg);
+  if (!propMatch) return undefined;
+
+  const directNs = propMatch[2] ?? propMatch[3] ?? propMatch[4];
+  if (directNs) return { ns: directNs };
+
+  const missingProp = propMatch[1];
+  if (!missingProp || typeof code !== 'string' || !code) return undefined;
+
+  const cleaned = stripJsComments(code);
+  for (const match of cleaned.matchAll(TOOLS_MEMBER_RE)) {
     const ns = match[1] ?? match[2] ?? match[3];
-    if (ns && !seen.has(ns)) {
-      seen.add(ns);
-      result.push(ns);
+    const prop = match[4] ?? match[5] ?? match[6];
+    if (ns && prop === missingProp && !succeededNamespaces.has(normalizeKey(ns))) {
+      return { ns };
     }
   }
-  return result;
+  return undefined;
 }
 
 function handleSkillTool(part, bucket) {
@@ -191,51 +210,59 @@ function handleSubagentTool(part, bucket) {
 function handleExecuteTool(part, mcpBucket, codeModeBucket, serverIndex) {
   const state = part.state ?? {};
   const toolCalls = Array.isArray(state.metadata?.toolCalls) ? state.metadata.toolCalls : [];
+  const succeededNamespaces = new Set();
+  let recordedCalls = 0;
+  let hadToolCallError = false;
 
-  if (toolCalls.length > 0) {
-    for (const call of toolCalls) {
-      if (!call || typeof call.tool !== 'string' || !call.tool) continue;
-      const isErr = call.status === 'error';
-      const mcpMatch = matchCodeModeMcp(call.tool, serverIndex);
-      if (mcpMatch) {
-        addItem(mcpBucket, `${mcpMatch.server.name} · ${mcpMatch.tool}`, {
-          error: isErr,
-          server: mcpMatch.server.name,
-        });
-      } else {
-        addItem(codeModeBucket, call.tool, { error: isErr });
-      }
+  for (const call of toolCalls) {
+    if (!call || typeof call.tool !== 'string' || !call.tool) continue;
+    recordedCalls += 1;
+    const isErr = call.status === 'error';
+    if (isErr) hadToolCallError = true;
+    const dot = call.tool.indexOf('.');
+    if (!isErr && dot > 0) succeededNamespaces.add(normalizeKey(call.tool.slice(0, dot)));
+
+    const mcpMatch = matchCodeModeMcp(call.tool, serverIndex);
+    if (mcpMatch) {
+      addItem(mcpBucket, `${mcpMatch.server.name} · ${mcpMatch.tool}`, {
+        error: isErr,
+        server: mcpMatch.server.name,
+      });
+    } else {
+      addItem(codeModeBucket, call.tool, { error: isErr });
     }
-    return;
   }
 
-  if (state.status === 'error') {
+  const isFailure = state.status === 'error' || state.metadata?.error === true;
+  if (isFailure) {
+    if (hadToolCallError) return;
     const err = state.error;
     if (isPermissionError(err)) {
       addMiss(codeModeBucket, 'execute', 'denied');
       return;
     }
-    const errMsg = typeof err?.message === 'string' ? err.message : '';
-    if (CODE_MODE_MISSING_RE.test(errMsg)) {
-      const namespaces = extractReferencedNamespaces(state.input?.code);
-      if (namespaces.length > 0) {
-        for (const ns of namespaces) {
-          const server = serverIndex.byNorm.get(normalizeKey(ns));
-          if (server) {
-            const reason = server.status === 'disabled' ? 'disabled' : 'not found';
-            addMiss(mcpBucket, server.name, reason, { server: server.name });
-          } else {
-            addMiss(codeModeBucket, ns, 'not found');
-          }
-        }
-        return;
+    const errMsg = [typeof err?.message === 'string' ? err.message : '', textFromContent(state.content)]
+      .filter(Boolean)
+      .join('\n');
+    const target = findMissingCodeModeTarget(errMsg, state.input?.code, succeededNamespaces);
+    if (target) {
+      const server = serverIndex.byNorm.get(normalizeKey(target.ns));
+      if (server) {
+        addMiss(mcpBucket, server.name, server.status === 'disabled' ? 'disabled' : 'not found', {
+          server: server.name,
+        });
+      } else {
+        addMiss(codeModeBucket, target.ns, 'not found');
       }
+      return;
     }
     addItem(codeModeBucket, 'execute', { error: true });
     return;
   }
 
-  addItem(codeModeBucket, 'execute');
+  if (recordedCalls === 0) {
+    addItem(codeModeBucket, 'execute');
+  }
 }
 
 function handleOtherTool(part, mcpBucket, toolsBucket, serverIndex) {
@@ -430,12 +457,12 @@ function packTokens(items, maxWidth) {
   return lines;
 }
 
-export function formatHeaderSummary(usage, { collapsed = true } = {}) {
+export function formatHeaderSummary(usage, { collapsed = true, maxWidth = DEFAULT_MAX_WIDTH } = {}) {
   if (!collapsed) {
-    return { label: '▾ Session usage', missBadge: undefined };
+    return { label: truncate('▾ Session usage', maxWidth), missBadge: undefined };
   }
   if (!usage || usage.isEmpty) {
-    return { label: '▸ Session usage · empty', missBadge: undefined };
+    return { label: truncate('▸ Session usage · empty', maxWidth), missBadge: undefined };
   }
   const parts = [];
   if (usage.skills.totalCalls > 0) parts.push(`${usage.skills.totalCalls}s`);
@@ -444,10 +471,15 @@ export function formatHeaderSummary(usage, { collapsed = true } = {}) {
   if (usage.subagents.totalCalls > 0) parts.push(`${usage.subagents.totalCalls}a`);
   if (usage.tools.totalCalls > 0) parts.push(`${usage.tools.totalCalls}t`);
 
-  const label = parts.length > 0 ? `▸ Session usage · ${parts.join(' ')}` : '▸ Session usage';
   const missBadge =
     usage.totalMisses > 0 ? `· ${usage.totalMisses} ${usage.totalMisses === 1 ? 'miss' : 'misses'}` : undefined;
-  return { label, missBadge };
+  const budget = missBadge ? Math.max(0, maxWidth - missBadge.length - 1) : maxWidth;
+  const counts = parts.join(' ');
+  const full = counts ? `▸ Session usage · ${counts}` : '▸ Session usage';
+  if (full.length <= budget) return { label: full, missBadge };
+
+  const compact = counts ? `▸ Usage · ${counts}` : '▸ Usage';
+  return { label: truncate(compact, budget), missBadge };
 }
 
 const SECTION_SPECS = [
