@@ -1,7 +1,7 @@
 // test/usage.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeSessionUsage, formatHeaderSummary, formatSidebarSections } from '../lib/usage.mjs';
+import { analyzeSessionUsage, extractShellCommands, formatHeaderSummary, formatSidebarSections } from '../lib/usage.mjs';
 
 const MCP_SERVERS = [
   { name: 'figma', status: { status: 'disabled' } },
@@ -203,7 +203,37 @@ test('analyzeSessionUsage detects skill, subagent, tool, MCP, and Code Mode miss
   ]);
 });
 
-test('analyzeSessionUsage detects shell command not found (exit 127) without flagging normal exit 1', () => {
+test('extractShellCommands parses chains, pipes, env prefixes, wrappers, and ignores quoted separators', () => {
+  assert.deepEqual(extractShellCommands('git add a && git commit -m "x | y; z" && git push'), ['git', 'git', 'git']);
+  assert.deepEqual(extractShellCommands('FOO=1 env -u BAR /usr/bin/python3 -c "import a; print(1)" | grep 1 || true'), [
+    'python3',
+    'grep',
+  ]);
+  assert.deepEqual(extractShellCommands('# comment\nopencode api get /api/mcp | head -n 5'), ['opencode', 'head']);
+});
+
+test('extractShellCommands skips heredoc bodies, loop headers, and non-command fragments', () => {
+  const pyHeredoc = [
+    "python3 - <<'PY'",
+    'import pathlib',
+    'src = "<div style=\\"color:var(--ring-link); align-items:center\\">1. Desktop</div>"',
+    'assert len(src) > 0',
+    'PY',
+    'cp a b',
+  ].join('\n');
+  assert.deepEqual(extractShellCommands(pyHeredoc), ['python3', 'cp']);
+
+  const tabbedHeredoc = "cat <<-'EOF' > out.html\n\tcolor:var(--ring-link)\n\tEOF\nls -la";
+  assert.deepEqual(extractShellCommands(tabbedHeredoc), ['cat', 'ls']);
+
+  const partialHeredoc = "cat <<'HTML'\n<div>streaming body\ncolor:var(--ring-link)";
+  assert.deepEqual(extractShellCommands(partialHeredoc), ['cat']);
+
+  assert.deepEqual(extractShellCommands('for f in a b; do rm "$f"; done'), ['rm']);
+  assert.deepEqual(extractShellCommands('cat <<< "hello; world" | jq .'), ['cat', 'jq']);
+});
+
+test('analyzeSessionUsage routes shell commands and cmd-not-found misses into shell bucket', () => {
   const messages = [
     assistantMsg(
       toolPart('shell', {
@@ -228,11 +258,16 @@ test('analyzeSessionUsage detects shell command not found (exit 127) without fla
   ];
 
   const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
-  assert.equal(res.tools.totalCalls, 3);
+  assert.equal(res.tools.totalCalls, 0);
+  assert.equal(res.shell.totalCalls, 2);
+  assert.deepEqual(res.shell.items, [
+    { name: 'bash', calls: 1, errors: 0 },
+    { name: 'grep', calls: 1, errors: 0 },
+  ]);
   assert.equal(res.totalMisses, 2);
-  assert.deepEqual(res.tools.misses, [
-    { name: 'shell: foo', reason: 'cmd not found', count: 1 },
-    { name: 'shell: yt', reason: 'cmd not found', count: 1 },
+  assert.deepEqual(res.shell.misses, [
+    { name: 'foo', reason: 'cmd not found', count: 1 },
+    { name: 'yt', reason: 'cmd not found', count: 1 },
   ]);
 });
 
@@ -256,7 +291,7 @@ test('analyzeSessionUsage ignores "command not found" text when shell exits 0', 
 
   const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
   assert.equal(res.totalMisses, 0);
-  assert.deepEqual(res.tools.misses, []);
+  assert.deepEqual(res.shell.misses, []);
 });
 
 test('analyzeSessionUsage detects Code Mode failures reported as completed with metadata.error', () => {
@@ -327,7 +362,7 @@ test('analyzeSessionUsage requires both exit 127 and command-not-found diagnosti
 
   const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
   assert.equal(res.totalMisses, 0);
-  assert.deepEqual(res.tools.misses, []);
+  assert.deepEqual(res.shell.misses, []);
 });
 
 test('analyzeSessionUsage recognizes actual OpenCode v2.5.1 miss error messages', () => {
@@ -372,7 +407,7 @@ test('analyzeSessionUsage handles streaming and partial tool parts without throw
   const res = analyzeSessionUsage(messages, { mcpServers: MCP_SERVERS });
   assert.equal(res.totalMisses, 0);
   assert.equal(res.tools.items.find((i) => i.name === 'read')?.errors, 0);
-  assert.equal(res.tools.items.find((i) => i.name === 'shell')?.errors, 0);
+  assert.equal(res.shell.items.find((i) => i.name === 'shell')?.errors, 0);
 });
 
 test('formatHeaderSummary formats collapsed empty, collapsed populated, miss badge, and expanded states', () => {
@@ -449,14 +484,21 @@ test('formatSidebarSections hides empty buckets, lists each item on its own line
       misses: [{ name: 'ci', reason: 'denied', count: 2 }],
     },
     tools: {
-      totalCalls: 14,
+      totalCalls: 9,
       items: [
         { name: 'read', calls: 6, errors: 0 },
-        { name: 'shell', calls: 5, errors: 1 },
-        { name: 'edit', calls: 2, errors: 0 },
+        { name: 'edit', calls: 2, errors: 1 },
         { name: 'glob', calls: 1, errors: 0 },
       ],
-      misses: [{ name: 'shell: foo', reason: 'cmd not found', count: 1 }],
+      misses: [],
+    },
+    shell: {
+      totalCalls: 5,
+      items: [
+        { name: 'git', calls: 3, errors: 0 },
+        { name: 'node', calls: 2, errors: 0 },
+      ],
+      misses: [{ name: 'foo', reason: 'cmd not found', count: 1 }],
     },
     totalMisses: 4,
     isEmpty: false,
@@ -465,7 +507,7 @@ test('formatSidebarSections hides empty buckets, lists each item on its own line
   const sections = formatSidebarSections(usage, { maxWidth: 38 });
   assert.deepEqual(
     sections.map((s) => s.title),
-    ['Subagents (2)', 'Skills (2)', 'MCP (2)', 'Tools (14)'],
+    ['Subagents (2)', 'Skills (2)', 'MCP (2)', 'Tools (9)', 'Shell (5)'],
   );
   assert.deepEqual(sections[0].lines, [
     { text: '  explore ×2', tone: 'muted' },
@@ -478,10 +520,13 @@ test('formatSidebarSections hides empty buckets, lists each item on its own line
   ]);
   assert.deepEqual(sections[3].lines, [
     { text: '  read ×6', tone: 'muted' },
-    { text: '  shell ×5 (1 err)', tone: 'muted' },
-    { text: '  edit ×2', tone: 'muted' },
+    { text: '  edit ×2 (1 err)', tone: 'muted' },
     { text: '  glob ×1', tone: 'muted' },
-    { text: '  shell: foo · cmd not found', tone: 'warning' },
+  ]);
+  assert.deepEqual(sections[4].lines, [
+    { text: '  git ×3', tone: 'muted' },
+    { text: '  node ×2', tone: 'muted' },
+    { text: '  foo · cmd not found', tone: 'warning' },
   ]);
 });
 

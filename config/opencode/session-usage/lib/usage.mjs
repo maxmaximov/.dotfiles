@@ -19,6 +19,14 @@ const SHELL_CMD_NOT_FOUND_PATTERNS = [
 const STRICT_SHELL_LINE_RE =
   /^(?:zsh|bash|sh|dash|fish)(?::\s*line\s*\d+|:\d+)?:\s*(?:command\s+not\s+found:\s*([^\s'":;]+)|([^\s'":;]+):\s*(?:command\s+)?not\s+found\b)/im;
 
+const SHELL_KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'fi', 'for', 'while', 'until', 'do', 'done', 'case', 'esac', 'in', '{', '}', '!']);
+const SHELL_HEADER_KEYWORDS = new Set(['for', 'select', 'case']);
+const SHELL_WRAPPERS = new Set(['env', 'command', 'nohup', 'time', 'builtin', 'exec', 'sudo']);
+const SHELL_NOISE = new Set(['true', 'false', '[', '[[', ':', '.']);
+const ENV_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const REDIR_RE = /^\d*(?:>>?|<<?|<>|&>|>&|<&)/;
+const VALID_CMD_RE = /^[A-Za-z0-9_@][A-Za-z0-9._@+-]*$/;
+
 function createBucket() {
   return { items: new Map(), misses: new Map(), totalCalls: 0 };
 }
@@ -265,6 +273,248 @@ function handleExecuteTool(part, mcpBucket, codeModeBucket, serverIndex) {
   }
 }
 
+function findHeredocsInLine(line) {
+  const specs = [];
+  let quote;
+  let escaped = false;
+
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\' && quote !== "'") {
+      escaped = true;
+      continue;
+    }
+    if (quote) {
+      if (ch === quote) quote = undefined;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]))) break;
+
+    if (ch === '<' && line[i + 1] === '<' && line[i + 2] !== '<') {
+      let j = i + 2;
+      let stripTabs = false;
+      if (line[j] === '-') {
+        stripTabs = true;
+        j += 1;
+      }
+      while (j < line.length && (line[j] === ' ' || line[j] === '\t')) j += 1;
+      let delim = '';
+      if (line[j] === "'" || line[j] === '"') {
+        const q = line[j];
+        j += 1;
+        while (j < line.length && line[j] !== q) {
+          delim += line[j];
+          j += 1;
+        }
+        if (line[j] === q) j += 1;
+      } else {
+        while (j < line.length && !/[\s;&|<>()]/.test(line[j])) {
+          if (line[j] === '\\' && j + 1 < line.length) j += 1;
+          delim += line[j];
+          j += 1;
+        }
+      }
+      if (delim) specs.push({ delim, stripTabs });
+      i = j - 1;
+    }
+  }
+  return specs;
+}
+
+function stripHeredocs(command) {
+  if (!command.includes('<<')) return command;
+  const lines = command.split('\n');
+  const kept = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    kept.push(line);
+    const heredocs = findHeredocsInLine(line);
+    i += 1;
+    for (const { delim, stripTabs } of heredocs) {
+      while (i < lines.length) {
+        const candidate = stripTabs ? lines[i].replace(/^\t+/, '') : lines[i];
+        i += 1;
+        if (candidate === delim) break;
+      }
+    }
+  }
+
+  return kept.join('\n');
+}
+
+function splitShellSegments(command) {
+  const source = stripHeredocs(command);
+  const segments = [];
+  let current = '';
+  let quote;
+  let escaped = false;
+
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    if (escaped) {
+      current += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\' && quote !== "'") {
+      current += ch;
+      escaped = true;
+      continue;
+    }
+    if (quote) {
+      if (ch === quote) quote = undefined;
+      current += ch;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === '#' && (i === 0 || /\s/.test(source[i - 1]))) {
+      while (i < source.length && source[i] !== '\n') i += 1;
+      if (current.trim()) segments.push(current.trim());
+      current = '';
+      continue;
+    }
+    if (ch === '\n' || ch === ';' || ch === '|') {
+      if (current.trim()) segments.push(current.trim());
+      current = '';
+      if (ch === '|' && source[i + 1] === '|') i += 1;
+      continue;
+    }
+    if (ch === '&' && source[i + 1] === '&') {
+      if (current.trim()) segments.push(current.trim());
+      current = '';
+      i += 1;
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim()) segments.push(current.trim());
+  return segments;
+}
+
+function tokenizeSegment(segment) {
+  const tokens = [];
+  let current = '';
+  let quote;
+  let escaped = false;
+
+  for (let i = 0; i < segment.length; i += 1) {
+    const ch = segment[i];
+    if (escaped) {
+      current += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\' && quote !== "'") {
+      escaped = true;
+      continue;
+    }
+    if (quote) {
+      if (ch === quote) quote = undefined;
+      else current += ch;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (current) {
+        tokens.push(current);
+        current = '';
+      }
+      continue;
+    }
+    if ((ch === '(' || ch === ')') && !current) {
+      continue;
+    }
+    current += ch;
+  }
+  if (current) tokens.push(current);
+  return tokens;
+}
+
+function extractCommandName(segment) {
+  const tokens = tokenizeSegment(segment);
+  if (tokens.length > 0 && SHELL_HEADER_KEYWORDS.has(tokens[0])) return undefined;
+  let i = 0;
+  while (i < tokens.length) {
+    const tok = tokens[i];
+    if (SHELL_KEYWORDS.has(tok) || ENV_ASSIGN_RE.test(tok)) {
+      i += 1;
+      continue;
+    }
+    if (REDIR_RE.test(tok)) {
+      i += /^(?:\d*(?:>>?|<<?|<>|&>|>&|<&))$/.test(tok) ? 2 : 1;
+      continue;
+    }
+    if (SHELL_WRAPPERS.has(tok)) {
+      i += 1;
+      while (i < tokens.length && (tokens[i].startsWith('-') || ENV_ASSIGN_RE.test(tokens[i]))) {
+        i += tokens[i] === '-u' ? 2 : 1;
+      }
+      continue;
+    }
+    const base = tok.includes('/') ? tok.slice(tok.lastIndexOf('/') + 1) : tok;
+    if (!base || SHELL_NOISE.has(base) || !VALID_CMD_RE.test(base)) return undefined;
+    return base;
+  }
+  return undefined;
+}
+
+export function extractShellCommands(command) {
+  if (typeof command !== 'string' || !command.trim()) return [];
+  const commands = [];
+  for (const segment of splitShellSegments(command)) {
+    const name = extractCommandName(segment);
+    if (name) commands.push(name);
+  }
+  return commands;
+}
+
+function handleShellTool(part, shellBucket) {
+  const state = part.state ?? {};
+  const commands = extractShellCommands(state.input?.command);
+
+  if (state.status === 'error') {
+    if (isPermissionError(state.error)) {
+      addMiss(shellBucket, commands[0] ?? 'shell', 'denied');
+      return;
+    }
+    if (commands.length === 0) {
+      addItem(shellBucket, 'shell', { error: true });
+      return;
+    }
+    for (const cmd of commands) addItem(shellBucket, cmd, { error: true });
+    return;
+  }
+
+  const missingCmd = state.status === 'completed' ? extractMissingShellCommand(state) : undefined;
+  if (missingCmd !== undefined) {
+    addMiss(shellBucket, missingCmd, 'cmd not found');
+  }
+
+  const normalCommands = missingCmd !== undefined ? commands.filter((cmd) => cmd !== missingCmd) : commands;
+  if (normalCommands.length > 0) {
+    for (const cmd of normalCommands) addItem(shellBucket, cmd);
+  } else if (missingCmd === undefined) {
+    addItem(shellBucket, 'shell');
+  }
+}
+
 function handleOtherTool(part, mcpBucket, toolsBucket, serverIndex) {
   const state = part.state ?? {};
   const toolName = part.name;
@@ -304,12 +554,6 @@ function handleOtherTool(part, mcpBucket, toolsBucket, serverIndex) {
   }
 
   addItem(toolsBucket, toolName);
-  if (toolName === 'shell' && state.status === 'completed') {
-    const missingCmd = extractMissingShellCommand(state);
-    if (missingCmd !== undefined) {
-      addMiss(toolsBucket, `shell: ${missingCmd}`, 'cmd not found');
-    }
-  }
 }
 
 function chronologicalMessages(messages) {
@@ -326,6 +570,7 @@ export function analyzeSessionUsage(messages, { mcpServers = [] } = {}) {
   const codeMode = createBucket();
   const subagents = createBucket();
   const tools = createBucket();
+  const shell = createBucket();
 
   // Deduplicate adjacent user.skills attachment + type:'skill' message for the same manual activation.
   const pendingManualSkills = new Set();
@@ -372,6 +617,7 @@ export function analyzeSessionUsage(messages, { mcpServers = [] } = {}) {
       if (part.name === 'skill') handleSkillTool(part, skills);
       else if (part.name === 'subagent') handleSubagentTool(part, subagents);
       else if (part.name === 'execute') handleExecuteTool(part, mcp, codeMode, serverIndex);
+      else if (part.name === 'shell') handleShellTool(part, shell);
       else handleOtherTool(part, mcp, tools, serverIndex);
     }
   }
@@ -382,18 +628,12 @@ export function analyzeSessionUsage(messages, { mcpServers = [] } = {}) {
     codeMode: finalizeBucket(codeMode),
     subagents: finalizeBucket(subagents),
     tools: finalizeBucket(tools),
+    shell: finalizeBucket(shell),
   };
 
-  const totalMisses = [out.skills, out.mcp, out.codeMode, out.subagents, out.tools].reduce(
-    (sum, bucket) => sum + bucket.misses.reduce((s, m) => s + m.count, 0),
-    0,
-  );
-  const totalCalls =
-    out.skills.totalCalls +
-    out.mcp.totalCalls +
-    out.codeMode.totalCalls +
-    out.subagents.totalCalls +
-    out.tools.totalCalls;
+  const buckets = [out.skills, out.mcp, out.codeMode, out.subagents, out.tools, out.shell];
+  const totalMisses = buckets.reduce((sum, bucket) => sum + bucket.misses.reduce((s, m) => s + m.count, 0), 0);
+  const totalCalls = buckets.reduce((sum, bucket) => sum + bucket.totalCalls, 0);
 
   return {
     ...out,
@@ -437,6 +677,7 @@ const SECTION_SPECS = [
   { key: 'mcp', label: 'MCP', unit: 'm' },
   { key: 'codeMode', label: 'Code Mode', unit: 'cm' },
   { key: 'tools', label: 'Tools', unit: 't' },
+  { key: 'shell', label: 'Shell', unit: 'sh' },
 ];
 
 export function formatHeaderSummary(usage, { collapsed = true, maxWidth = DEFAULT_MAX_WIDTH } = {}) {
