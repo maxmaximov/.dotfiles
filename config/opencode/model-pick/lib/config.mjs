@@ -70,7 +70,7 @@ export function applyChanges(text, changes) {
   if (changes.simple) {
     for (const agent of SIMPLE_AGENTS) out = set(out, ['agents', agent, 'model'], changes.simple.ref);
   }
-  for (const change of [changes.main, changes.simple]) {
+  for (const change of [changes.main, changes.simple, changes.add]) {
     if (!change?.block) continue;
     const [provider, id] = splitRef(change.ref);
     if (readRoles(out).providers[provider]?.models?.[id]) continue;

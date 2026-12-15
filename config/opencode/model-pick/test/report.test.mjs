@@ -12,6 +12,10 @@ const mainChange = { role: 'main', from: opus, fromName: 'Claude Opus 5.5', to: 
 const simpleChange = { role: 'simple', from: sol, fromName: 'GPT-6.2 Sol', to: 'jb_litellm/openai/gpt-6.1-sol', model: sol61, alert: null };
 const mainSame = { role: 'main', from: 'jb_litellm/gemini-4-neon', fromName: 'Gemini 4 Neon', to: null, model: neon, alert: null };
 const simpleSame = { role: 'simple', from: sol, fromName: 'GPT-6.2 Sol', to: null, model: null, alert: null };
+const fable = { slug: 'claude-fable-5-2', name: 'Claude Fable 5.2', creator: 'anthropic', score: 0.6, cost: 15.47 };
+const topKnown = { role: 'top', to: null, model: neon, alert: null };
+const topAdded = { role: 'top', to: 'jb_litellm_anthropic/anthropic/claude-fable-5-2', model: fable, alert: null };
+const topBlocked = { role: 'top', to: null, model: null, alert: 'Самая сильная: что-то' };
 
 test('ISO week across the new year', () => {
   assert.equal(isoWeek(new Date(2026, 10, 30)), '2026-W49');
@@ -25,8 +29,24 @@ test('skips when this week already succeeded, retries otherwise', () => {
   assert.equal(shouldSkip(null, new Date(2026, 11, 2)), false);
 });
 
-test('unchanged message names the current pair', () => {
-  assert.deepEqual(composeResult([mainSame, simpleSame]), { status: 'unchanged', message: 'Модели те же: Gemini 4 Neon / GPT-6.2 Sol' });
+test('unchanged message names the current pair and the top model', () => {
+  assert.deepEqual(composeResult([mainSame, simpleSame, topKnown]), {
+    status: 'unchanged',
+    message: 'Модели те же: Gemini 4 Neon / GPT-6.2 Sol\nСамая сильная: Gemini 4 Neon (google, 0.586, $6.86 за задачу), уже в конфиге',
+  });
+});
+
+test('adding the top model is a change, without the reminder about comments', () => {
+  assert.deepEqual(composeResult([mainSame, simpleSame, topAdded]), {
+    status: 'changed',
+    message: 'Модели те же: Gemini 4 Neon / GPT-6.2 Sol\nСамая сильная: Claude Fable 5.2 (anthropic, 0.600, $15.47 за задачу), добавлена в конфиг',
+  });
+});
+
+test('a blocked top model is reported by its alert only', () => {
+  const r = composeResult([mainSame, simpleSame, topBlocked]);
+  assert.equal(r.status, 'attention');
+  assert.equal(r.message, 'Самая сильная: что-то\nМодели те же: Gemini 4 Neon / GPT-6.2 Sol');
 });
 
 test('a change names both models, the numbers and the reminder about comments', () => {
@@ -54,6 +74,16 @@ test('broken result', () => {
 test('commit subject for one role', () => {
   assert.equal(commitMessage([mainChange, simpleSame]).subject, 'Switch the default model to Gemini 4 Neon');
   assert.equal(commitMessage([mainSame, simpleChange]).subject, 'Switch the simple model to GPT-6.1 Sol');
+});
+
+test('commit subject when only the top model is added', () => {
+  const { subject, body } = commitMessage([mainSame, simpleSame, topAdded]);
+  assert.equal(subject, 'Add Claude Fable 5.2 to the model list');
+  assert.match(body, /^add jb_litellm_anthropic\/anthropic\/claude-fable-5-2 \(index 0\.600, \$15\.47 per task\)\n/);
+});
+
+test('commit subject for a switch and an added top model', () => {
+  assert.equal(commitMessage([mainChange, simpleSame, topAdded]).subject, 'Switch the default model to Gemini 4 Neon and add Claude Fable 5.2');
 });
 
 test('commit subject and body for both roles', () => {

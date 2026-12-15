@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { collapseModels, parseRows } from '../lib/leaderboard.mjs';
-import { pickMain, pickSimple } from '../lib/rules.mjs';
+import { pickMain, pickSimple, pickTop } from '../lib/rules.mjs';
 
 const fixtureModels = collapseModels(parseRows(readFileSync(new URL('./fixtures/page.html', import.meta.url), 'utf8')).rows);
 const m = (slug, creator, score, cost) => ({ slug, name: slug, creator, score, cost, agent: 'A', variant: slug });
@@ -56,4 +56,19 @@ test('simple with no base model above the threshold returns null and an alert', 
 test('equal cost picks the higher score', () => {
   const r = pickSimple([m('a', 'anthropic', 0.6, 2), m('o', 'openai', 0.55, 1), m('g', 'google', 0.5, 1)]);
   assert.equal(r.model.slug, 'o');
+});
+
+test('today top is Gemini 4 Neon', () => {
+  assert.deepEqual(pickTop(fixtureModels), { model: fixtureModels[0], alert: null });
+  assert.equal(fixtureModels[0].slug, 'gemini-4-neon');
+});
+
+test('top from a non-base creator is not added and alerts', () => {
+  const r = pickTop([m('k', 'kimi', 0.6, 10), m('a', 'anthropic', 0.59, 1)]);
+  assert.equal(r.model, null);
+  assert.match(r.alert, /^Самая сильная: k/);
+});
+
+test('top on an empty leaderboard alerts', () => {
+  assert.notEqual(pickTop([]).alert, null);
 });

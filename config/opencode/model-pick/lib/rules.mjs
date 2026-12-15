@@ -1,11 +1,13 @@
 // lib/rules.mjs
 // Which models to use: the main one is the cheapest of the top 3, the simple one is the cheapest base-provider model
-// within 80% of the leader. Models come sorted by score, best first (lib/leaderboard.mjs `collapseModels`).
+// within 80% of the leader, the top one is the leader itself (only added to the config, never assigned). Models come sorted by score, best first (lib/leaderboard.mjs `collapseModels`).
 import { BASE_CREATORS } from './leaderboard.mjs';
 
 export { BASE_CREATORS };
 
 const SIMPLE_SHARE = 0.8;
+
+const NOT_BASE = 'это не Anthropic, OpenAI или Google';
 
 const isBase = (model) => BASE_CREATORS.includes(model.creator);
 const byScore = (a, b) => b.score - a.score || a.cost - b.cost;
@@ -22,7 +24,7 @@ export function pickMain(models) {
   if (!isBase(candidate)) {
     return {
       model: null,
-      alert: `Основная: самая дешёвая в топ-3 — ${describe(candidate)}, это не Anthropic, OpenAI или Google. Основную не меняю.`,
+      alert: `Основная: самая дешёвая в топ-3 — ${describe(candidate)}, ${NOT_BASE}. Основную не меняю.`,
     };
   }
   return { model: candidate, alert: null };
@@ -42,6 +44,15 @@ export function pickSimple(models) {
   const rival = sorted.find((m) => !isBase(m) && m.score > pick.score && m.cost < pick.cost);
   return {
     model: pick,
-    alert: rival ? `Попроще: выше ${pick.name} в рейтинге и дешевле — ${describe(rival)}, это не Anthropic, OpenAI или Google.` : null,
+    alert: rival ? `Попроще: выше ${pick.name} в рейтинге и дешевле — ${describe(rival)}, ${NOT_BASE}.` : null,
   };
+}
+
+export function pickTop(models) {
+  const leader = [...models].sort(byScore)[0];
+  if (!leader) return { model: null, alert: 'Самая сильная: рейтинг пуст.' };
+  if (!isBase(leader)) {
+    return { model: null, alert: `Самая сильная: ${describe(leader)}, ${NOT_BASE}. В конфиг не добавляю.` };
+  }
+  return { model: leader, alert: null };
 }

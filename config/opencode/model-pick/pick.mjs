@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // pick.mjs
 // Weekly model pick: `node pick.mjs [--dry-run]`. Reads the Artificial Analysis coding agents leaderboard, picks the
-// main and the simple model, checks them in LiteLLM, switches them in opencode.json and commits that file. Runs every
+// main and the simple model and the top one, checks them in LiteLLM, switches the first two in opencode.json, adds the
+// top one to its model list and commits that file. Runs every
 // day and works once per ISO week. The last stdout line is always `{ status, message }` JSON and the exit code is 0;
 // the opencode automation reads it and sends the message to the phone. The logic is in lib/.
 import { execFileSync } from 'node:child_process';
@@ -12,21 +13,22 @@ import { fileURLToPath } from 'node:url';
 
 // lib/ is loaded inside the run, so that a missing `npm install` is reported like any other failure.
 let applyChanges, readRoles, collapseModels, parseRows, validateRows, buildModelBlock, effortCandidates, effortProbe,
-  infoById, LITELLM_ORIGIN, matchLitellmId, MODELS_DEV_URL, modelIds, PROVIDER_BY_CREATOR, probeRequest, brokenResult, commitMessage, composeResult,
-  isoWeek, shouldSkip, SOURCE_URL, pickMain, pickSimple;
+  infoById, LITELLM_ORIGIN, matchLitellmId, MODELS_DEV_URL, modelIds, PROVIDER_BY_CREATOR, probeRequest, brokenResult,
+  commitMessage, composeResult, isoWeek, ROLE_NAME, shouldSkip, SOURCE_URL, pickMain, pickSimple, pickTop;
 
 async function loadLib() {
   ({ applyChanges, readRoles } = await import('./lib/config.mjs'));
   ({ collapseModels, parseRows, validateRows } = await import('./lib/leaderboard.mjs'));
   ({ buildModelBlock, effortCandidates, effortProbe, infoById, LITELLM_ORIGIN, matchLitellmId, MODELS_DEV_URL, modelIds, PROVIDER_BY_CREATOR, probeRequest } = await import('./lib/litellm.mjs'));
-  ({ brokenResult, commitMessage, composeResult, isoWeek, shouldSkip, SOURCE_URL } = await import('./lib/report.mjs'));
-  ({ pickMain, pickSimple } = await import('./lib/rules.mjs'));
+  ({ brokenResult, commitMessage, composeResult, isoWeek, ROLE_NAME, shouldSkip, SOURCE_URL } = await import('./lib/report.mjs'));
+  ({ pickMain, pickSimple, pickTop } = await import('./lib/rules.mjs'));
 }
 
 const TIMEOUT_MS = 30_000;
 const BRANCH = 'master';
-const ROLE_NAME = { main: 'Основная', simple: 'Попроще' };
-const KEEP = { main: 'Основную не меняю.', simple: 'Попроще не меняю.' };
+// The key of a role's outcome in lib/config.mjs `applyChanges`.
+const CHANGE_KEY = { main: 'main', simple: 'simple', top: 'add' };
+const KEEP = { main: 'Основную не меняю.', simple: 'Попроще не меняю.', top: 'В конфиг не добавляю.' };
 
 const dryRun = process.argv.includes('--dry-run');
 const here = dirname(fileURLToPath(import.meta.url));
@@ -78,29 +80,45 @@ const blockName = (providers, ref) => {
   return providers[ref.slice(0, slash)]?.models?.[ref.slice(slash + 1)]?.name ?? ref;
 };
 
+// The model's ref in the config, plus its block if the config has none yet. Throws a reason to keep things as they are.
+async function resolveModel(model, providers, litellm, key) {
+  const { creator, slug, name } = model;
+  const match = matchLitellmId(creator, slug, litellm.ids);
+  if (!match.id) throw new Error(match.error);
+  const provider = PROVIDER_BY_CREATOR[creator];
+  const ref = `${provider}/${match.id}`;
+  if (providers[provider]?.models?.[match.id]) return { ref };
+  const block = buildModelBlock({ name, info: litellm.info[match.id], creator, efforts: await efforts(creator, match.id, key) });
+  await probe(creator, match.id, key);
+  return { ref, block };
+}
+
+const withReason = (picked, role, reason) => [picked.alert, `${ROLE_NAME[role]}: ${reason}. ${KEEP[role]}`].filter(Boolean).join('\n');
+
 // The role's outcome (lib/report.mjs) plus the block to add to the config, if the model is new there.
 async function resolveRole(role, picked, roles, litellm, key) {
   const refs = role === 'main' ? [roles.main] : [...new Set(Object.values(roles.simple))];
-  const from = refs.join(', ');
-  const base = { role, from, fromName: refs.map((ref) => blockName(roles.providers, ref)).join(', '), to: null, model: picked.model, alert: picked.alert };
+  const base = { role, from: refs.join(', '), fromName: refs.map((ref) => blockName(roles.providers, ref)).join(', '), to: null, model: picked.model, alert: picked.alert };
   if (!picked.model) return base;
-  const keep = (reason) => ({ ...base, alert: [picked.alert, `${ROLE_NAME[role]}: ${reason}. ${KEEP[role]}`].filter(Boolean).join('\n') });
-
-  const { creator, slug, name } = picked.model;
-  const match = matchLitellmId(creator, slug, litellm.ids);
-  if (!match.id) return keep(match.error);
-  const provider = PROVIDER_BY_CREATOR[creator];
-  const ref = `${provider}/${match.id}`;
-  if (refs.length === 1 && refs[0] === ref) return base;
-
-  const models = roles.providers[provider]?.models ?? {};
-  if (models[match.id]) return { ...base, to: ref };
   try {
-    const block = buildModelBlock({ name, info: litellm.info[match.id], creator, efforts: await efforts(creator, match.id, key) });
-    await probe(creator, match.id, key);
+    const { ref, block } = await resolveModel(picked.model, roles.providers, litellm, key);
+    if (refs.length === 1 && refs[0] === ref) return base;
     return { ...base, to: ref, block };
   } catch (error) {
-    return keep(error.message);
+    return { ...base, alert: withReason(picked, role, error.message) };
+  }
+}
+
+// The top model is only added to the config. A block one of the roles adds already counts as there.
+async function resolveTop(picked, roles, litellm, key, outcomes) {
+  const base = { role: 'top', to: null, model: picked.model, alert: picked.alert };
+  if (!picked.model) return base;
+  try {
+    const { ref, block } = await resolveModel(picked.model, roles.providers, litellm, key);
+    if (!block || outcomes.some((o) => o.to === ref && o.block)) return base;
+    return { ...base, to: ref, block };
+  } catch (error) {
+    return { ...base, alert: withReason(picked, 'top', error.message) };
   }
 }
 
@@ -134,9 +152,10 @@ async function run() {
     await resolveRole('main', pickMain(models), roles, litellm, key),
     await resolveRole('simple', pickSimple(models), roles, litellm, key),
   ];
+  outcomes.push(await resolveTop(pickTop(models), roles, litellm, key, outcomes));
   const result = composeResult(outcomes);
 
-  const changes = Object.fromEntries(outcomes.filter((o) => o.to).map((o) => [o.role, { ref: o.to, block: o.block }]));
+  const changes = Object.fromEntries(outcomes.filter((o) => o.to).map((o) => [CHANGE_KEY[o.role], { ref: o.to, block: o.block }]));
   if (Object.keys(changes).length) {
     const updated = applyChanges(text, changes);
     readRoles(updated);

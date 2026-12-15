@@ -62,3 +62,17 @@ test('an inserted block is written the way the hand-written ones are', () => {
   const out = applyChanges(without, { main: { ref: 'jb_litellm/gemini-4-neon', block: gemini } });
   assert.equal(out, applyChanges(fixture, { main: { ref: 'jb_litellm/gemini-4-neon' } }));
 });
+
+test('adding a model inserts its block and touches no role', () => {
+  const out = applyChanges(fixture, { add: { ref: 'jb_litellm/openai/gpt-6.1-sol', block: sampleBlock } });
+  const roles = readRoles(out);
+  assert.deepEqual(roles.providers.jb_litellm.models['openai/gpt-6.1-sol'], sampleBlock);
+  assert.equal(roles.main, readRoles(fixture).main);
+  assert.deepEqual(roles.simple, readRoles(fixture).simple);
+});
+
+test('the same block asked for twice is inserted once', () => {
+  const ref = 'jb_litellm/openai/gpt-6.1-sol';
+  const out = applyChanges(fixture, { simple: { ref, block: sampleBlock }, add: { ref, block: sampleBlock } });
+  assert.equal(out.split('"openai/gpt-6.1-sol": {').length, 2);
+});
