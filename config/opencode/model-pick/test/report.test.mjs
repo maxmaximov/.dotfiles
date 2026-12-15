@@ -38,17 +38,17 @@ test('unchanged: one sentence with the top, main and simple models', () => {
   });
 });
 
-test('an added top model is marked and counts as a change', () => {
+test('an added top model counts as a change without a mark', () => {
   assert.deepEqual(composeResult([mainSame, simpleSame, topAdded]), {
     status: 'changed',
-    message: `${P} Модели: Claude Fable 5.2 (добавлена) / Gemini 4 Neon / GPT-6.2 Sol`,
+    message: `${P} Модели: Claude Fable 5.2 / Gemini 4 Neon / GPT-6.2 Sol`,
   });
 });
 
-test('a switched role shows the arrow and the reminder about comments', () => {
+test('a switched role shows the arrow', () => {
   const r = composeResult([mainChange, simpleSame, topKnown]);
   assert.equal(r.status, 'changed');
-  assert.equal(r.message, `${P} Модели: Gemini 4 Neon / Claude Opus 5.5 → Gemini 4 Neon / GPT-6.2 Sol. Проверь комментарии про лимиты в opencode.json.`);
+  assert.equal(r.message, `${P} Модели: Gemini 4 Neon / Claude Opus 5.5 → Gemini 4 Neon / GPT-6.2 Sol`);
 });
 
 test('a blocked top model leaves a dash and its alert follows', () => {
@@ -61,7 +61,7 @@ test('alerts follow the models in one message, even multi-line ones', () => {
   const r = composeResult([mainChange, { ...simpleSame, alert: 'Попроще: раз.\nПопроще: два.' }, topKnown]);
   assert.equal(r.status, 'attention');
   assert.equal(r.message.includes('\n'), false);
-  assert.match(r.message, /Проверь комментарии про лимиты в opencode\.json\. Попроще: раз\. Попроще: два\.$/);
+  assert.match(r.message, /GPT-6\.2 Sol\. Попроще: раз\. Попроще: два\.$/);
 });
 
 test('broken result', () => {

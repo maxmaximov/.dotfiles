@@ -36,12 +36,9 @@ export function composeResult(outcomes) {
     const o = role(name);
     return o?.to ? `${o.fromName} → ${o.model.name}` : o?.fromName;
   };
-  const top = role('top');
-  const topSlot = !top?.model ? '—' : top.to ? `${top.model.name} (добавлена)` : top.model.name;
   const changed = switched.length > 0 || Boolean(added(outcomes));
-  const head = `${PREFIX} ${changed ? 'Модели' : 'Модели те же'}: ${topSlot} / ${slot('main')} / ${slot('simple')}`;
-  const tail = [...(switched.length ? ['Проверь комментарии про лимиты в opencode.json.'] : []), ...alerts];
-  const message = tail.length ? `${head}. ${tail.join(' ')}` : head;
+  const head = `${PREFIX} ${changed ? 'Модели' : 'Модели те же'}: ${role('top')?.model?.name ?? '—'} / ${slot('main')} / ${slot('simple')}`;
+  const message = alerts.length ? `${head}. ${alerts.join(' ')}` : head;
   const status = alerts.length ? 'attention' : changed ? 'changed' : 'unchanged';
   return { status, message };
 }
