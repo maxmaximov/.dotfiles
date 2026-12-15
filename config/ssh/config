@@ -1,4 +1,6 @@
-Host *
+Match exec "test -z \"$OPENCODE_SSH_AGENT\""
     IdentityAgent "~/.ssh/1password-agent.sock"
+
+Host *
     # ForwardAgent yes
     HashKnownHosts no

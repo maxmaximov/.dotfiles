@@ -93,3 +93,17 @@ setopt no_beep
 #eval "$(oh-my-posh --config '/Users/maxmaximov/.config/oh-my-posh/catppuccin_macchiato.omp.json' init zsh)"
 eval "$(oh-my-posh --config '/Users/maxmaximov/.config/oh-my-posh/gruvbox.omp.json' init zsh)"
 eval "$(mise activate zsh)"
+
+opencode() {
+  if [[ -n "$OPENCODE_SSH_AGENT" ]]; then
+    command opencode "$@"
+    return
+  fi
+
+  ssh-agent sh -c '
+    key=$(op read "op://Personal/id_ed25519/private key?ssh-format=openssh") || exit 1
+    printf "%s\n" "$key" | ssh-add - || exit 1
+    unset key
+    OPENCODE_SSH_AGENT=1 exec opencode "$@"
+  ' _ "$@"
+}
