@@ -41,14 +41,14 @@ test('unchanged: one sentence with the top, main and simple models', () => {
 test('an added top model counts as a change without a mark', () => {
   assert.deepEqual(composeResult([mainSame, simpleSame, topAdded]), {
     status: 'changed',
-    message: `${P} Модели: Claude Fable 5.2 / Gemini 4 Neon / GPT-6.2 Sol`,
+    message: `Еженедельный выбор моделей: Claude Fable 5.2 / Gemini 4 Neon / GPT-6.2 Sol`,
   });
 });
 
 test('a switched role shows the arrow', () => {
   const r = composeResult([mainChange, simpleSame, topKnown]);
   assert.equal(r.status, 'changed');
-  assert.equal(r.message, `${P} Модели: Gemini 4 Neon / Claude Opus 5.5 → Gemini 4 Neon / GPT-6.2 Sol`);
+  assert.equal(r.message, `Еженедельный выбор моделей: Gemini 4 Neon / Claude Opus 5.5 → Gemini 4 Neon / GPT-6.2 Sol`);
 });
 
 test('a blocked top model leaves a dash and its alert follows', () => {

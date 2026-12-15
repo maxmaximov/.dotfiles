@@ -25,7 +25,7 @@ export function shouldSkip(state, now) {
 const switches = (outcomes) => outcomes.filter((o) => o.role !== 'top' && o.to);
 const added = (outcomes) => outcomes.find((o) => o.role === 'top' && o.to);
 
-const PREFIX = 'Еженедельный выбор моделей.';
+const TITLE = 'Еженедельный выбор моделей';
 
 // One message: the top, main and simple models, then what needs a look.
 export function composeResult(outcomes) {
@@ -37,14 +37,14 @@ export function composeResult(outcomes) {
     return o?.to ? `${o.fromName} → ${o.model.name}` : o?.fromName;
   };
   const changed = switched.length > 0 || Boolean(added(outcomes));
-  const head = `${PREFIX} ${changed ? 'Модели' : 'Модели те же'}: ${role('top')?.model?.name ?? '—'} / ${slot('main')} / ${slot('simple')}`;
+  const head = `${changed ? TITLE : `${TITLE}. Модели те же`}: ${role('top')?.model?.name ?? '—'} / ${slot('main')} / ${slot('simple')}`;
   const message = alerts.length ? `${head}. ${alerts.join(' ')}` : head;
   const status = alerts.length ? 'attention' : changed ? 'changed' : 'unchanged';
   return { status, message };
 }
 
 export function brokenResult(reason) {
-  return { status: 'broken', message: `${PREFIX} Сломалось: ${reason}` };
+  return { status: 'broken', message: `${TITLE}. Сломалось: ${reason}` };
 }
 
 const numbers = (model) => `(index ${model.score.toFixed(3)}, $${model.cost.toFixed(2)} per task)`;
