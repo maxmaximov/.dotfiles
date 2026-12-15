@@ -29,46 +29,43 @@ test('skips when this week already succeeded, retries otherwise', () => {
   assert.equal(shouldSkip(null, new Date(2026, 11, 2)), false);
 });
 
-test('unchanged message names the current pair and the top model', () => {
+const P = 'Еженедельный выбор моделей.';
+
+test('unchanged: one sentence with the top, main and simple models', () => {
   assert.deepEqual(composeResult([mainSame, simpleSame, topKnown]), {
     status: 'unchanged',
-    message: 'Модели те же: Gemini 4 Neon / GPT-6.2 Sol\nСамая сильная: Gemini 4 Neon (google, 0.586, $6.86 за задачу), уже в конфиге',
+    message: `${P} Модели те же: Gemini 4 Neon / Gemini 4 Neon / GPT-6.2 Sol`,
   });
 });
 
-test('adding the top model is a change, without the reminder about comments', () => {
+test('an added top model is marked and counts as a change', () => {
   assert.deepEqual(composeResult([mainSame, simpleSame, topAdded]), {
     status: 'changed',
-    message: 'Модели те же: Gemini 4 Neon / GPT-6.2 Sol\nСамая сильная: Claude Fable 5.2 (anthropic, 0.600, $15.47 за задачу), добавлена в конфиг',
+    message: `${P} Модели: Claude Fable 5.2 (добавлена) / Gemini 4 Neon / GPT-6.2 Sol`,
   });
 });
 
-test('a blocked top model is reported by its alert only', () => {
+test('a switched role shows the arrow and the reminder about comments', () => {
+  const r = composeResult([mainChange, simpleSame, topKnown]);
+  assert.equal(r.status, 'changed');
+  assert.equal(r.message, `${P} Модели: Gemini 4 Neon / Claude Opus 5.5 → Gemini 4 Neon / GPT-6.2 Sol. Проверь комментарии про лимиты в opencode.json.`);
+});
+
+test('a blocked top model leaves a dash and its alert follows', () => {
   const r = composeResult([mainSame, simpleSame, topBlocked]);
   assert.equal(r.status, 'attention');
-  assert.equal(r.message, 'Самая сильная: что-то\nМодели те же: Gemini 4 Neon / GPT-6.2 Sol');
+  assert.equal(r.message, `${P} Модели те же: — / Gemini 4 Neon / GPT-6.2 Sol. Самая сильная: что-то`);
 });
 
-test('a change names both models, the numbers and the reminder about comments', () => {
-  const r = composeResult([mainChange, simpleSame]);
-  assert.equal(r.status, 'changed');
-  assert.equal(r.message, 'Основная: Claude Opus 5.5 → Gemini 4 Neon (google, 0.586, $6.86 за задачу)\nПроверь комментарии про лимиты в opencode.json');
-});
-
-test('an alert wins over a change and both are in the message', () => {
-  const r = composeResult([mainChange, { ...simpleSame, alert: 'Попроще: что-то' }]);
+test('alerts follow the models in one message, even multi-line ones', () => {
+  const r = composeResult([mainChange, { ...simpleSame, alert: 'Попроще: раз.\nПопроще: два.' }, topKnown]);
   assert.equal(r.status, 'attention');
-  assert.match(r.message, /^Попроще: что-то\n/);
-  assert.match(r.message, /Gemini 4 Neon/);
-});
-
-test('an alert without changes also names the current pair', () => {
-  const r = composeResult([{ ...mainSame, alert: 'Основная: что-то' }, simpleSame]);
-  assert.equal(r.message, 'Основная: что-то\nМодели те же: Gemini 4 Neon / GPT-6.2 Sol');
+  assert.equal(r.message.includes('\n'), false);
+  assert.match(r.message, /Проверь комментарии про лимиты в opencode\.json\. Попроще: раз\. Попроще: два\.$/);
 });
 
 test('broken result', () => {
-  assert.deepEqual(brokenResult('нет ключа'), { status: 'broken', message: 'Выбор моделей сломался: нет ключа' });
+  assert.deepEqual(brokenResult('нет ключа'), { status: 'broken', message: `${P} Сломалось: нет ключа` });
 });
 
 test('commit subject for one role', () => {

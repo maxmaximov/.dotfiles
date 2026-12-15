@@ -2,8 +2,6 @@
 // What a run tells Max (the push text, in Russian) and git (the commit message), and whether this week is done.
 // A role outcome is `{ role, from, fromName, to, model, alert }`: `to` is null when the role stays as it is. The `top`
 // outcome is `{ role: 'top', to, model, alert }`: `to` is the ref of a block added to the config, null if none was.
-import { describe } from './rules.mjs';
-
 export const SOURCE_URL = 'https://artificialanalysis.ai/agents/coding-agents';
 
 export const ROLE_NAME = { main: 'Основная', simple: 'Попроще', top: 'Самая сильная' };
@@ -27,26 +25,29 @@ export function shouldSkip(state, now) {
 const switches = (outcomes) => outcomes.filter((o) => o.role !== 'top' && o.to);
 const added = (outcomes) => outcomes.find((o) => o.role === 'top' && o.to);
 
+const PREFIX = 'Еженедельный выбор моделей.';
+
+// One message: the top, main and simple models, then what needs a look.
 export function composeResult(outcomes) {
-  const alerts = outcomes.map((o) => o.alert).filter(Boolean);
+  const alerts = outcomes.map((o) => o.alert).filter(Boolean).map((alert) => alert.replaceAll('\n', ' '));
   const switched = switches(outcomes);
-  const lines = [...alerts];
-  if (switched.length) {
-    lines.push(...switched.map((o) => `${ROLE_NAME[o.role]}: ${o.fromName} → ${describe(o.model)}`));
-    lines.push('Проверь комментарии про лимиты в opencode.json');
-  } else {
-    const name = (role) => outcomes.find((o) => o.role === role)?.fromName;
-    lines.push(`Модели те же: ${name('main')} / ${name('simple')}`);
-  }
-  const top = outcomes.find((o) => o.role === 'top');
-  if (top?.model) lines.push(`Самая сильная: ${describe(top.model)}, ${top.to ? 'добавлена в конфиг' : 'уже в конфиге'}`);
-  const changed = switched.length || added(outcomes);
+  const role = (name) => outcomes.find((o) => o.role === name);
+  const slot = (name) => {
+    const o = role(name);
+    return o?.to ? `${o.fromName} → ${o.model.name}` : o?.fromName;
+  };
+  const top = role('top');
+  const topSlot = !top?.model ? '—' : top.to ? `${top.model.name} (добавлена)` : top.model.name;
+  const changed = switched.length > 0 || Boolean(added(outcomes));
+  const head = `${PREFIX} ${changed ? 'Модели' : 'Модели те же'}: ${topSlot} / ${slot('main')} / ${slot('simple')}`;
+  const tail = [...(switched.length ? ['Проверь комментарии про лимиты в opencode.json.'] : []), ...alerts];
+  const message = tail.length ? `${head}. ${tail.join(' ')}` : head;
   const status = alerts.length ? 'attention' : changed ? 'changed' : 'unchanged';
-  return { status, message: lines.join('\n') };
+  return { status, message };
 }
 
 export function brokenResult(reason) {
-  return { status: 'broken', message: `Выбор моделей сломался: ${reason}` };
+  return { status: 'broken', message: `${PREFIX} Сломалось: ${reason}` };
 }
 
 const numbers = (model) => `(index ${model.score.toFixed(3)}, $${model.cost.toFixed(2)} per task)`;
