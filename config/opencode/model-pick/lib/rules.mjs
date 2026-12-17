@@ -68,3 +68,22 @@ export function leaderAlert(models) {
   const leader = [...models].sort(byScore)[0];
   return leader && !isBase(leader) ? `Лидер рейтинга: ${describe(leader)}, ${NOT_BASE}.` : null;
 }
+
+// The model's family without versions: `gpt-6-2-astra` → `gpt-astra`, `claude-fable-5-2` → `claude-fable`.
+export const modelCode = (slug) => slug.split('-').filter((part) => !/^\d+$/.test(part)).join('-');
+
+// Codes of base-provider models not seen before. `known` null means the first run: remember everything, report nothing.
+export function newCodes(models, known) {
+  const base = [...models].filter(isBase).sort(byScore);
+  const fresh = new Map();
+  for (const model of base) {
+    const code = modelCode(model.slug);
+    if (known && !known.includes(code) && !fresh.has(code)) fresh.set(code, model);
+  }
+  const codes = [...new Set([...(known ?? []), ...base.map((m) => modelCode(m.slug))])].sort();
+  const news = [...fresh.values()].map((model) => {
+    const line = LINES.find((l) => l.creator === model.creator && l.match.test(model.slug));
+    return `${model.name} — ${line ? `новый код в линейке ${line.label}` : 'новая линейка'}`;
+  });
+  return { codes, alert: news.length ? `Новое в рейтинге: ${news.join('; ')}.` : null };
+}

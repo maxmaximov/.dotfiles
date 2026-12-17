@@ -14,14 +14,14 @@ import { fileURLToPath } from 'node:url';
 // lib/ is loaded inside the run, so that a missing `npm install` is reported like any other failure.
 let applyChanges, readRoles, referencedModels, collapseModels, parseRows, validateRows, buildModelBlock, effortCandidates, effortProbe,
   infoById, LITELLM_ORIGIN, lineBlocks, matchLitellmId, MODELS_DEV_URL, modelIds, PROVIDER_BY_CREATOR, probeRequest, brokenResult,
-  commitMessage, composeResult, isoWeek, ROLE_NAME, shouldSkip, SOURCE_URL, leaderAlert, pickLineTops, pickMain, pickSimple;
+  commitMessage, composeResult, isoWeek, ROLE_NAME, shouldSkip, SOURCE_URL, leaderAlert, newCodes, pickLineTops, pickMain, pickSimple;
 
 async function loadLib() {
   ({ applyChanges, readRoles, referencedModels } = await import('./lib/config.mjs'));
   ({ collapseModels, parseRows, validateRows } = await import('./lib/leaderboard.mjs'));
   ({ buildModelBlock, effortCandidates, effortProbe, infoById, LITELLM_ORIGIN, lineBlocks, matchLitellmId, MODELS_DEV_URL, modelIds, PROVIDER_BY_CREATOR, probeRequest } = await import('./lib/litellm.mjs'));
   ({ brokenResult, commitMessage, composeResult, isoWeek, ROLE_NAME, shouldSkip, SOURCE_URL } = await import('./lib/report.mjs'));
-  ({ leaderAlert, pickLineTops, pickMain, pickSimple } = await import('./lib/rules.mjs'));
+  ({ leaderAlert, newCodes, pickLineTops, pickMain, pickSimple } = await import('./lib/rules.mjs'));
 }
 
 const TIMEOUT_MS = 30_000;
@@ -131,7 +131,8 @@ async function resolveLine(picked, text, litellm, key) {
 }
 
 async function run() {
-  if (!dryRun && shouldSkip(readState(), new Date())) return { status: 'skipped', message: '' };
+  const state = readState();
+  if (!dryRun && shouldSkip(state, new Date())) return { status: 'skipped', message: '' };
 
   if (!dryRun) {
     const branch = git('branch', '--show-current');
@@ -165,7 +166,8 @@ async function run() {
   for (const picked of pickLineTops(models)) {
     lines.push(await resolveLine(picked, applyChanges(withRoles, { adds: addsOf(lines) }), litellm, key));
   }
-  outcomes.push(...lines, { role: 'leader', alert: leaderAlert(models) });
+  const codes = newCodes(models, state?.codes ?? null);
+  outcomes.push(...lines, { role: 'leader', alert: leaderAlert(models) }, { role: 'codes', alert: codes.alert });
   const result = composeResult(outcomes);
 
   const updated = applyChanges(withRoles, { adds: addsOf(lines), remove: lines.flatMap((o) => o.removed.map((r) => r.ref)) });
@@ -199,7 +201,7 @@ async function run() {
 
   if (!dryRun) {
     mkdirSync(dirname(statePath), { recursive: true });
-    writeFileSync(statePath, `${JSON.stringify({ lastSuccess: new Date().toISOString(), week: isoWeek(new Date()) })}\n`);
+    writeFileSync(statePath, `${JSON.stringify({ lastSuccess: new Date().toISOString(), week: isoWeek(new Date()), codes: codes.codes })}\n`);
   }
   return result;
 }

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { collapseModels, parseRows } from '../lib/leaderboard.mjs';
-import { leaderAlert, LINES, pickLineTops, pickMain, pickSimple } from '../lib/rules.mjs';
+import { leaderAlert, LINES, modelCode, newCodes, pickLineTops, pickMain, pickSimple } from '../lib/rules.mjs';
 
 const fixtureModels = collapseModels(parseRows(readFileSync(new URL('./fixtures/page.html', import.meta.url), 'utf8')).rows);
 const m = (slug, creator, score, cost) => ({ slug, name: slug, creator, score, cost, agent: 'A', variant: slug });
@@ -85,4 +85,30 @@ test('image models are not in the OpenAI line', () => {
 test('a non-base leader alerts, a base one does not', () => {
   assert.match(leaderAlert([m('k', 'kimi', 0.6, 10), m('a', 'anthropic', 0.59, 1)]), /^Лидер рейтинга: k/);
   assert.equal(leaderAlert(fixtureModels), null);
+});
+
+test('modelCode drops the version numbers', () => {
+  assert.equal(modelCode('claude-fable-5-2'), 'claude-fable');
+  assert.equal(modelCode('gpt-6-2-astra'), 'gpt-astra');
+  assert.equal(modelCode('gemini-4-neon'), 'gemini-neon');
+});
+
+test('newCodes remembers the codes silently on the first run', () => {
+  const r = newCodes(fixtureModels, null);
+  assert.equal(r.alert, null);
+  assert.ok(r.codes.includes('claude-haiku') && r.codes.includes('gpt-luna'));
+  assert.equal(r.codes.some((c) => c.startsWith('kimi')), false);
+});
+
+test('newCodes names new lines and new codes of base providers only', () => {
+  const known = newCodes(fixtureModels, null).codes;
+  const models = [...fixtureModels, m('claude-mythos-6', 'anthropic', 0.7, 20), m('gpt-6-3-nova', 'openai', 0.5, 3), m('kimi-k4', 'kimi', 0.6, 1)];
+  const r = newCodes(models, known);
+  assert.equal(r.alert, 'Новое в рейтинге: claude-mythos-6 — новая линейка; gpt-6-3-nova — новый код в линейке OpenAI.');
+  assert.ok(r.codes.includes('claude-mythos') && r.codes.includes('gpt-nova'));
+});
+
+test('a known code with a new version is not news', () => {
+  const known = newCodes(fixtureModels, null).codes;
+  assert.equal(newCodes([...fixtureModels, m('gpt-6-4-astra', 'openai', 0.6, 5)], known).alert, null);
 });
