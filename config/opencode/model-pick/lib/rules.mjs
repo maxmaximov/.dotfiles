@@ -1,6 +1,6 @@
 // lib/rules.mjs
 // Which models to use: the main one is the cheapest of the top 3, the simple one is the cheapest base-provider model
-// within 80% of the leader. Each model line below also keeps its best model in the config. Models come sorted by score,
+// within 80% of the leader. The best model of each tracked tier is also kept in the config. Models come sorted by score,
 // best first (lib/leaderboard.mjs `collapseModels`).
 import { BASE_CREATORS } from './leaderboard.mjs';
 
@@ -49,18 +49,29 @@ export function pickSimple(models) {
   };
 }
 
-// Model lines whose best model the config keeps. `match` is tested on the leaderboard slug and on the normalized config id.
-export const LINES = [
-  { id: 'fable', label: 'Anthropic', creator: 'anthropic', match: /^claude-fable-/ },
-  { id: 'opus', label: 'Anthropic', creator: 'anthropic', match: /^claude-opus-/ },
-  { id: 'openai', label: 'OpenAI', creator: 'openai', match: /^gpt-\d/ },
-  { id: 'google', label: 'Google', creator: 'google', match: /^gemini-\d/ },
+// Terms: family (Claude, GPT, Gemini), tier (Fable, Opus, Astra, Sol, Neon), generation (5.5, 6.2).
+const FAMILIES = [
+  { prefix: 'claude-', name: 'Claude' },
+  { prefix: 'gpt-', name: 'GPT' },
+  { prefix: 'gemini-', name: 'Gemini' },
+];
+const PROVIDER = { anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google' };
+
+// Tracked tiers: the config keeps the best model of each. `match` is tested on the leaderboard slug and on the normalized
+// config id. Claude is tracked per tier, GPT and Gemini as whole families.
+export const TRACKED = [
+  { id: 'fable', name: 'Claude Fable', label: 'Anthropic', creator: 'anthropic', match: /^claude-fable-/ },
+  { id: 'opus', name: 'Claude Opus', label: 'Anthropic', creator: 'anthropic', match: /^claude-opus-/ },
+  { id: 'openai', name: 'GPT', label: 'OpenAI', creator: 'openai', match: /^gpt-\d/ },
+  { id: 'google', name: 'Gemini', label: 'Google', creator: 'google', match: /^gemini-\d/ },
 ];
 
-export function pickLineTops(models) {
-  return LINES.map((line) => {
-    const model = [...models].sort(byScore).find((m) => m.creator === line.creator && line.match.test(m.slug)) ?? null;
-    return { line, model, alert: model ? null : `${line.label}: в рейтинге нет моделей ${line.match.source.replace(/^\^|\\d$/g, '')}*. Список не меняю.` };
+const trackedOf = (model) => TRACKED.find((t) => t.creator === model.creator && t.match.test(model.slug));
+
+export function pickTrackedTops(models) {
+  return TRACKED.map((tracked) => {
+    const model = [...models].sort(byScore).find((m) => trackedOf(m) === tracked) ?? null;
+    return { tracked, model, alert: model ? null : `${tracked.label}: в рейтинге нет моделей ${tracked.name}. Список не меняю.` };
   });
 }
 
@@ -69,21 +80,24 @@ export function leaderAlert(models) {
   return leader && !isBase(leader) ? `Лидер рейтинга: ${describe(leader)}, ${NOT_BASE}.` : null;
 }
 
-// The model's family without versions: `gpt-6-2-astra` → `gpt-astra`, `claude-fable-5-2` → `claude-fable`.
-export const modelCode = (slug) => slug.split('-').filter((part) => !/^\d+$/.test(part)).join('-');
+// The model's tier without its generation: `gpt-6-2-astra` → `gpt-astra`, `claude-fable-5-2` → `claude-fable`.
+export const modelTier = (slug) => slug.split('-').filter((part) => !/^\d+$/.test(part)).join('-');
 
-// Codes of base-provider models not seen before. `known` null means the first run: remember everything, report nothing.
-export function newCodes(models, known) {
+function newsOf(model) {
+  const family = FAMILIES.find((f) => model.slug.startsWith(f.prefix));
+  if (!family) return `${model.name} — новое семейство ${PROVIDER[model.creator]}`;
+  return `${model.name} — новый уровень ${family.name}${trackedOf(model) ? '' : ', не отслеживается'}`;
+}
+
+// Tiers of base-provider models not seen before. `known` null means the first run: remember everything, report nothing.
+export function newTiers(models, known) {
   const base = [...models].filter(isBase).sort(byScore);
   const fresh = new Map();
   for (const model of base) {
-    const code = modelCode(model.slug);
-    if (known && !known.includes(code) && !fresh.has(code)) fresh.set(code, model);
+    const tier = modelTier(model.slug);
+    if (known && !known.includes(tier) && !fresh.has(tier)) fresh.set(tier, model);
   }
-  const codes = [...new Set([...(known ?? []), ...base.map((m) => modelCode(m.slug))])].sort();
-  const news = [...fresh.values()].map((model) => {
-    const line = LINES.find((l) => l.creator === model.creator && l.match.test(model.slug));
-    return `${model.name} — ${line ? `новый код в линейке ${line.label}` : 'новая линейка'}`;
-  });
-  return { codes, alert: news.length ? `Новое в рейтинге: ${news.join('; ')}.` : null };
+  const tiers = [...new Set([...(known ?? []), ...base.map((m) => modelTier(m.slug))])].sort();
+  const news = [...fresh.values()].map(newsOf);
+  return { tiers, alert: news.length ? `Новое в рейтинге: ${news.join('; ')}.` : null };
 }

@@ -1,8 +1,9 @@
 // lib/report.mjs
 // What a run tells Max (the push text, in Russian) and git (the commit message), and whether this week is done.
-// A role outcome is `{ role, from, fromName, to, model, alert }`: `to` is null when the role stays as it is. A line
-// outcome is `{ role: 'line', line, model, to, removed, kept, alert }`: `to` is the ref of the added block of the line's
-// best model, `removed` the `{ ref, name }` blocks of the line taken out, `kept` its block names when nothing was picked.
+// A role outcome is `{ role, from, fromName, to, model, alert }`: `to` is null when the role stays as it is. A tracked
+// outcome is `{ role: 'tracked', tracked, model, to, removed, kept, alert }`: `to` is the ref of the added block of the
+// tier's best model, `removed` the `{ ref, name }` blocks of the tier taken out, `kept` its block names when nothing was
+// picked.
 export const SOURCE_URL = 'https://artificialanalysis.ai/agents/coding-agents';
 
 export const ROLE_NAME = { main: 'Основная', simple: 'Попроще' };
@@ -25,27 +26,27 @@ export function shouldSkip(state, now) {
 
 const ROLES = ['main', 'simple'];
 const switches = (outcomes) => outcomes.filter((o) => ROLES.includes(o.role) && o.to);
-const lineOutcomes = (outcomes) => outcomes.filter((o) => o.role === 'line');
+const trackedOutcomes = (outcomes) => outcomes.filter((o) => o.role === 'tracked');
 
 const TITLE = 'Еженедельный выбор моделей';
 
-function lineText(o) {
+function trackedText(o) {
   if (!o.model) return o.kept.join(', ') || '—';
   return o.removed.length ? `${o.removed.map((r) => r.name).join(', ')} → ${o.model.name}` : o.model.name;
 }
 
-// A line per provider with the best model of each of its lines, then the two roles, then what needs a look.
+// A line per provider with the best model of each tracked tier, then the two roles, then what needs a look.
 export function composeResult(outcomes) {
   const alerts = outcomes.flatMap((o) => (o.alert ? o.alert.split('\n') : []));
-  const lines = lineOutcomes(outcomes);
-  const labels = [...new Set(lines.map((o) => o.line.label))];
+  const lines = trackedOutcomes(outcomes);
+  const labels = [...new Set(lines.map((o) => o.tracked.label))];
   const role = (name) => {
     const o = outcomes.find((x) => x.role === name);
     return o?.to ? `${o.fromName} → ${o.model.name}` : o?.fromName;
   };
   const message = [
     `${TITLE}.`,
-    ...labels.map((label) => `${label}: ${lines.filter((o) => o.line.label === label).map(lineText).join(', ')}.`),
+    ...labels.map((label) => `${label}: ${lines.filter((o) => o.tracked.label === label).map(trackedText).join(', ')}.`),
     `Мои модели: ${role('main')} и ${role('simple')}.`,
     ...alerts,
   ].join('\n');
@@ -64,7 +65,7 @@ const listed = (parts) => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} 
 
 export function commitMessage(outcomes) {
   const switched = switches(outcomes);
-  const lines = lineOutcomes(outcomes);
+  const lines = trackedOutcomes(outcomes);
   const adds = lines.filter((o) => o.to);
   const removed = lines.flatMap((o) => o.removed);
   const parts = [];

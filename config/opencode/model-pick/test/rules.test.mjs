@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { collapseModels, parseRows } from '../lib/leaderboard.mjs';
-import { leaderAlert, LINES, modelCode, newCodes, pickLineTops, pickMain, pickSimple } from '../lib/rules.mjs';
+import { leaderAlert, TRACKED, modelTier, newTiers, pickTrackedTops, pickMain, pickSimple } from '../lib/rules.mjs';
 
 const fixtureModels = collapseModels(parseRows(readFileSync(new URL('./fixtures/page.html', import.meta.url), 'utf8')).rows);
 const m = (slug, creator, score, cost) => ({ slug, name: slug, creator, score, cost, agent: 'A', variant: slug });
@@ -58,27 +58,27 @@ test('equal cost picks the higher score', () => {
   assert.equal(r.model.slug, 'o');
 });
 
-test('today the line tops are Fable 5.2, Opus 5.5, GPT-6.2 Astra and Gemini 4 Neon', () => {
-  const tops = pickLineTops(fixtureModels);
-  assert.deepEqual(tops.map((t) => t.line.id), LINES.map((l) => l.id));
+test('today the tracked tops are Fable 5.2, Opus 5.5, GPT-6.2 Astra and Gemini 4 Neon', () => {
+  const tops = pickTrackedTops(fixtureModels);
+  assert.deepEqual(tops.map((t) => t.tracked.id), TRACKED.map((l) => l.id));
   assert.deepEqual(tops.map((t) => t.model.slug), ['claude-fable-5-2', 'claude-opus-5-5', 'gpt-6-2-astra', 'gemini-4-neon']);
   assert.ok(tops.every((t) => t.alert === null));
 });
 
-test('a line top is the best model of its line, not of its creator', () => {
-  const tops = pickLineTops([m('claude-opus-6', 'anthropic', 0.7, 9), m('claude-fable-5-2', 'anthropic', 0.6, 15), m('gpt-6-4-astra', 'openai', 0.5, 5), m('gemini-4-neon', 'google', 0.5, 5)]);
-  assert.equal(tops.find((t) => t.line.id === 'fable').model.slug, 'claude-fable-5-2');
-  assert.equal(tops.find((t) => t.line.id === 'opus').model.slug, 'claude-opus-6');
+test('a tracked top is the best model of its tier, not of its creator', () => {
+  const tops = pickTrackedTops([m('claude-opus-6', 'anthropic', 0.7, 9), m('claude-fable-5-2', 'anthropic', 0.6, 15), m('gpt-6-4-astra', 'openai', 0.5, 5), m('gemini-4-neon', 'google', 0.5, 5)]);
+  assert.equal(tops.find((t) => t.tracked.id === 'fable').model.slug, 'claude-fable-5-2');
+  assert.equal(tops.find((t) => t.tracked.id === 'opus').model.slug, 'claude-opus-6');
 });
 
-test('a line with no model in the leaderboard alerts', () => {
-  const r = pickLineTops([m('gpt-6-4-astra', 'openai', 0.5, 5)]).find((t) => t.line.id === 'google');
+test('a tracked tier with no model in the leaderboard alerts', () => {
+  const r = pickTrackedTops([m('gpt-6-4-astra', 'openai', 0.5, 5)]).find((t) => t.tracked.id === 'google');
   assert.equal(r.model, null);
-  assert.match(r.alert, /^Google:/);
+  assert.equal(r.alert, 'Google: в рейтинге нет моделей Gemini. Список не меняю.');
 });
 
-test('image models are not in the OpenAI line', () => {
-  const r = pickLineTops([m('gpt-image-3', 'openai', 0.9, 1), m('gpt-6-2-sol', 'openai', 0.5, 1)]).find((t) => t.line.id === 'openai');
+test('image models are not tracked as GPT', () => {
+  const r = pickTrackedTops([m('gpt-image-3', 'openai', 0.9, 1), m('gpt-6-2-sol', 'openai', 0.5, 1)]).find((t) => t.tracked.id === 'openai');
   assert.equal(r.model.slug, 'gpt-6-2-sol');
 });
 
@@ -87,28 +87,28 @@ test('a non-base leader alerts, a base one does not', () => {
   assert.equal(leaderAlert(fixtureModels), null);
 });
 
-test('modelCode drops the version numbers', () => {
-  assert.equal(modelCode('claude-fable-5-2'), 'claude-fable');
-  assert.equal(modelCode('gpt-6-2-astra'), 'gpt-astra');
-  assert.equal(modelCode('gemini-4-neon'), 'gemini-neon');
+test('modelTier drops the generation', () => {
+  assert.equal(modelTier('claude-fable-5-2'), 'claude-fable');
+  assert.equal(modelTier('gpt-6-2-astra'), 'gpt-astra');
+  assert.equal(modelTier('gemini-4-neon'), 'gemini-neon');
 });
 
-test('newCodes remembers the codes silently on the first run', () => {
-  const r = newCodes(fixtureModels, null);
+test('newTiers remembers the tiers silently on the first run', () => {
+  const r = newTiers(fixtureModels, null);
   assert.equal(r.alert, null);
-  assert.ok(r.codes.includes('claude-haiku') && r.codes.includes('gpt-luna'));
-  assert.equal(r.codes.some((c) => c.startsWith('kimi')), false);
+  assert.ok(r.tiers.includes('claude-haiku') && r.tiers.includes('gpt-luna'));
+  assert.equal(r.tiers.some((c) => c.startsWith('kimi')), false);
 });
 
-test('newCodes names new lines and new codes of base providers only', () => {
-  const known = newCodes(fixtureModels, null).codes;
-  const models = [...fixtureModels, m('claude-mythos-6', 'anthropic', 0.7, 20), m('gpt-6-3-nova', 'openai', 0.5, 3), m('kimi-k4', 'kimi', 0.6, 1)];
-  const r = newCodes(models, known);
-  assert.equal(r.alert, 'Новое в рейтинге: claude-mythos-6 — новая линейка; gpt-6-3-nova — новый код в линейке OpenAI.');
-  assert.ok(r.codes.includes('claude-mythos') && r.codes.includes('gpt-nova'));
+test('newTiers names new tiers and families of base providers only', () => {
+  const known = newTiers(fixtureModels, null).tiers;
+  const models = [...fixtureModels, m('claude-mythos-6', 'anthropic', 0.7, 20), m('gpt-6-3-nova', 'openai', 0.5, 3), m('o9', 'openai', 0.5, 3), m('kimi-k4', 'kimi', 0.6, 1)];
+  const r = newTiers(models, known);
+  assert.equal(r.alert, 'Новое в рейтинге: claude-mythos-6 — новый уровень Claude, не отслеживается; gpt-6-3-nova — новый уровень GPT; o9 — новое семейство OpenAI.');
+  assert.ok(r.tiers.includes('claude-mythos') && r.tiers.includes('gpt-nova'));
 });
 
-test('a known code with a new version is not news', () => {
-  const known = newCodes(fixtureModels, null).codes;
-  assert.equal(newCodes([...fixtureModels, m('gpt-6-4-astra', 'openai', 0.6, 5)], known).alert, null);
+test('a known tier in a new generation is not news', () => {
+  const known = newTiers(fixtureModels, null).tiers;
+  assert.equal(newTiers([...fixtureModels, m('gpt-6-4-astra', 'openai', 0.6, 5)], known).alert, null);
 });

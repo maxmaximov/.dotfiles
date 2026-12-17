@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { lineBlocks, buildModelBlock, effortCandidates, effortProbe, infoById, matchLitellmId, modelIds, probeRequest } from '../lib/litellm.mjs';
+import { trackedBlocks, buildModelBlock, effortCandidates, effortProbe, infoById, matchLitellmId, modelIds, probeRequest } from '../lib/litellm.mjs';
 
 const read = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const ids = JSON.parse(read('models.json')).data.map((m) => m.id);
@@ -97,8 +97,8 @@ test('probe request for anthropic uses messages', () => {
   assert.equal(r.body.max_tokens, 16);
 });
 
-test('lineBlocks lists the config blocks of a line', () => {
+test('trackedBlocks lists the config blocks of a tracked tier', () => {
   const models = { 'openai/gpt-6.2-astra': {}, 'openai/gpt-6.2-sol': {}, 'openai/gpt-image-2.6-flare': {}, 'gemini-4-neon': {}, 'vertex_ai/gemini-nano-banana-2.1': {} };
-  assert.deepEqual(lineBlocks({ creator: 'openai', match: /^gpt-\d/ }, models), ['openai/gpt-6.2-astra', 'openai/gpt-6.2-sol']);
-  assert.deepEqual(lineBlocks({ creator: 'google', match: /^gemini-\d/ }, models), ['gemini-4-neon']);
+  assert.deepEqual(trackedBlocks({ creator: 'openai', match: /^gpt-\d/ }, models), ['openai/gpt-6.2-astra', 'openai/gpt-6.2-sol']);
+  assert.deepEqual(trackedBlocks({ creator: 'google', match: /^gemini-\d/ }, models), ['gemini-4-neon']);
 });

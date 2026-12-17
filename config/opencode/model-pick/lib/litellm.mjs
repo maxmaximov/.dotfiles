@@ -17,10 +17,10 @@ const accepts = {
 
 const normalize = (id) => id.slice(id.lastIndexOf('/') + 1).toLowerCase().replaceAll('.', '-');
 
-// Config model ids of a line (lib/rules.mjs `LINES`) in its provider's models.
-export function lineBlocks(line, providerModels) {
-  const accept = accepts[line.creator];
-  return Object.keys(providerModels ?? {}).filter((id) => accept(id) && !id.includes('@') && line.match.test(normalize(id)));
+// Config model ids of a tracked tier (lib/rules.mjs `TRACKED`) in its provider's models.
+export function trackedBlocks(tracked, providerModels) {
+  const accept = accepts[tracked.creator];
+  return Object.keys(providerModels ?? {}).filter((id) => accept(id) && !id.includes('@') && tracked.match.test(normalize(id)));
 }
 
 export function matchLitellmId(creator, slug, ids) {
