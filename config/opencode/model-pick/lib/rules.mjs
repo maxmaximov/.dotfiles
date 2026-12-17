@@ -1,6 +1,7 @@
 // lib/rules.mjs
 // Which models to use: the main one is the cheapest of the top 3, the simple one is the cheapest base-provider model
-// within 80% of the leader, the top one is the leader itself (only added to the config, never assigned). Models come sorted by score, best first (lib/leaderboard.mjs `collapseModels`).
+// within 80% of the leader. Each model line below also keeps its best model in the config. Models come sorted by score,
+// best first (lib/leaderboard.mjs `collapseModels`).
 import { BASE_CREATORS } from './leaderboard.mjs';
 
 export { BASE_CREATORS };
@@ -48,11 +49,22 @@ export function pickSimple(models) {
   };
 }
 
-export function pickTop(models) {
+// Model lines whose best model the config keeps. `match` is tested on the leaderboard slug and on the normalized config id.
+export const LINES = [
+  { id: 'fable', label: 'Anthropic', creator: 'anthropic', match: /^claude-fable-/ },
+  { id: 'opus', label: 'Anthropic', creator: 'anthropic', match: /^claude-opus-/ },
+  { id: 'openai', label: 'OpenAI', creator: 'openai', match: /^gpt-\d/ },
+  { id: 'google', label: 'Google', creator: 'google', match: /^gemini-\d/ },
+];
+
+export function pickLineTops(models) {
+  return LINES.map((line) => {
+    const model = [...models].sort(byScore).find((m) => m.creator === line.creator && line.match.test(m.slug)) ?? null;
+    return { line, model, alert: model ? null : `${line.label}: в рейтинге нет моделей ${line.match.source.replace(/^\^|\\d$/g, '')}*. Список не меняю.` };
+  });
+}
+
+export function leaderAlert(models) {
   const leader = [...models].sort(byScore)[0];
-  if (!leader) return { model: null, alert: 'Самая сильная: рейтинг пуст.' };
-  if (!isBase(leader)) {
-    return { model: null, alert: `Самая сильная: ${describe(leader)}, ${NOT_BASE}. В конфиг не добавляю.` };
-  }
-  return { model: leader, alert: null };
+  return leader && !isBase(leader) ? `Лидер рейтинга: ${describe(leader)}, ${NOT_BASE}.` : null;
 }

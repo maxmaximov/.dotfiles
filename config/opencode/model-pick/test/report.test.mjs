@@ -12,10 +12,15 @@ const mainChange = { role: 'main', from: opus, fromName: 'Claude Opus 5.5', to: 
 const simpleChange = { role: 'simple', from: sol, fromName: 'GPT-6.2 Sol', to: 'jb_litellm/openai/gpt-6.1-sol', model: sol61, alert: null };
 const mainSame = { role: 'main', from: 'jb_litellm/gemini-4-neon', fromName: 'Gemini 4 Neon', to: null, model: neon, alert: null };
 const simpleSame = { role: 'simple', from: sol, fromName: 'GPT-6.2 Sol', to: null, model: null, alert: null };
-const fable = { slug: 'claude-fable-5-2', name: 'Claude Fable 5.2', creator: 'anthropic', score: 0.6, cost: 15.47 };
-const topKnown = { role: 'top', to: null, model: neon, alert: null };
-const topAdded = { role: 'top', to: 'jb_litellm_anthropic/anthropic/claude-fable-5-2', model: fable, alert: null };
-const topBlocked = { role: 'top', to: null, model: null, alert: 'Самая сильная: что-то' };
+const line = (id, label) => ({ id, label });
+const fableLine = { role: 'line', line: line('fable', 'Anthropic'), model: { name: 'Claude Fable 5.2' }, to: null, removed: [], kept: [], alert: null };
+const opusLine = { role: 'line', line: line('opus', 'Anthropic'), model: { name: 'Claude Opus 5.5' }, to: null, removed: [], kept: [], alert: null };
+const astraNew = { slug: 'gpt-6-4-astra', name: 'GPT-6.4 Astra', creator: 'openai', score: 0.6, cost: 5 };
+const openaiSame = { role: 'line', line: line('openai', 'OpenAI'), model: { name: 'GPT-6.2 Astra' }, to: null, removed: [], kept: [], alert: null };
+const openaiNew = { role: 'line', line: line('openai', 'OpenAI'), model: astraNew, to: 'jb_litellm/openai/gpt-6.4-astra', removed: [{ ref: 'jb_litellm/openai/gpt-6.2-astra', name: 'GPT-6.2 Astra' }], kept: [], alert: null };
+const googleSame = { role: 'line', line: line('google', 'Google'), model: { name: 'Gemini 4 Neon' }, to: null, removed: [], kept: [], alert: null };
+const googleBlocked = { role: 'line', line: line('google', 'Google'), model: null, to: null, removed: [], kept: ['Gemini 4 Neon'], alert: 'Google: что-то.' };
+const lines = [fableLine, opusLine, openaiSame, googleSame];
 
 test('ISO week across the new year', () => {
   assert.equal(isoWeek(new Date(2026, 10, 30)), '2026-W49');
@@ -29,62 +34,60 @@ test('skips when this week already succeeded, retries otherwise', () => {
   assert.equal(shouldSkip(null, new Date(2026, 11, 2)), false);
 });
 
-const P = 'Еженедельный выбор моделей.';
-
-test('unchanged: one sentence with the top, main and simple models', () => {
-  assert.deepEqual(composeResult([mainSame, simpleSame, topKnown]), {
+test('unchanged: a line per provider and my models', () => {
+  assert.deepEqual(composeResult([mainSame, simpleSame, ...lines]), {
     status: 'unchanged',
-    message: `${P} Модели те же: Gemini 4 Neon / Gemini 4 Neon / GPT-6.2 Sol`,
+    message: [
+      'Еженедельный выбор моделей.',
+      'Anthropic: Claude Fable 5.2, Claude Opus 5.5.',
+      'OpenAI: GPT-6.2 Astra.',
+      'Google: Gemini 4 Neon.',
+      'Мои модели: Gemini 4 Neon и GPT-6.2 Sol.',
+    ].join('\n'),
   });
 });
 
-test('an added top model counts as a change without a mark', () => {
-  assert.deepEqual(composeResult([mainSame, simpleSame, topAdded]), {
-    status: 'changed',
-    message: `Еженедельный выбор моделей: Claude Fable 5.2 / Gemini 4 Neon / GPT-6.2 Sol`,
-  });
-});
-
-test('a switched role shows the arrow', () => {
-  const r = composeResult([mainChange, simpleSame, topKnown]);
+test('a replaced line top and a switched role show arrows', () => {
+  const r = composeResult([mainChange, simpleSame, fableLine, opusLine, openaiNew, googleSame]);
   assert.equal(r.status, 'changed');
-  assert.equal(r.message, `Еженедельный выбор моделей: Gemini 4 Neon / Claude Opus 5.5 → Gemini 4 Neon / GPT-6.2 Sol`);
+  assert.equal(r.message.split('\n')[2], 'OpenAI: GPT-6.2 Astra → GPT-6.4 Astra.');
+  assert.equal(r.message.split('\n')[4], 'Мои модели: Claude Opus 5.5 → Gemini 4 Neon и GPT-6.2 Sol.');
 });
 
-test('a blocked top model leaves a dash and its alert follows', () => {
-  const r = composeResult([mainSame, simpleSame, topBlocked]);
-  assert.equal(r.status, 'attention');
-  assert.equal(r.message, `${P} Модели те же: — / Gemini 4 Neon / GPT-6.2 Sol. Самая сильная: что-то`);
+test('a removed block alone is a change', () => {
+  const r = composeResult([mainSame, simpleSame, fableLine, opusLine, { ...openaiSame, removed: [{ ref: 'x', name: 'GPT-6.1 Astra' }] }, googleSame]);
+  assert.equal(r.status, 'changed');
+  assert.equal(r.message.split('\n')[2], 'OpenAI: GPT-6.1 Astra → GPT-6.2 Astra.');
 });
 
-test('alerts follow the models in one message, even multi-line ones', () => {
-  const r = composeResult([mainChange, { ...simpleSame, alert: 'Попроще: раз.\nПопроще: два.' }, topKnown]);
+test('a blocked line shows what is kept, and alerts go last, one per line', () => {
+  const r = composeResult([mainSame, { ...simpleSame, alert: 'Попроще: раз.\nПопроще: два.' }, fableLine, opusLine, openaiSame, googleBlocked]);
   assert.equal(r.status, 'attention');
-  assert.equal(r.message.includes('\n'), false);
-  assert.match(r.message, /GPT-6\.2 Sol\. Попроще: раз\. Попроще: два\.$/);
+  assert.deepEqual(r.message.split('\n').slice(3), ['Google: Gemini 4 Neon.', 'Мои модели: Gemini 4 Neon и GPT-6.2 Sol.', 'Попроще: раз.', 'Попроще: два.', 'Google: что-то.']);
 });
 
 test('broken result', () => {
-  assert.deepEqual(brokenResult('нет ключа'), { status: 'broken', message: `${P} Сломалось: нет ключа` });
+  assert.deepEqual(brokenResult('нет ключа'), { status: 'broken', message: 'Еженедельный выбор моделей. Сломалось: нет ключа' });
 });
 
 test('commit subject for one role', () => {
-  assert.equal(commitMessage([mainChange, simpleSame]).subject, 'Switch the default model to Gemini 4 Neon');
-  assert.equal(commitMessage([mainSame, simpleChange]).subject, 'Switch the simple model to GPT-6.1 Sol');
+  assert.equal(commitMessage([mainChange, simpleSame, ...lines]).subject, 'Switch the default model to Gemini 4 Neon');
+  assert.equal(commitMessage([mainSame, simpleChange, ...lines]).subject, 'Switch the simple model to GPT-6.1 Sol');
 });
 
-test('commit subject when only the top model is added', () => {
-  const { subject, body } = commitMessage([mainSame, simpleSame, topAdded]);
-  assert.equal(subject, 'Add Claude Fable 5.2 to the model list');
-  assert.match(body, /^add jb_litellm_anthropic\/anthropic\/claude-fable-5-2 \(index 0\.600, \$15\.47 per task\)\n/);
+test('commit subject and body for a replaced line top', () => {
+  const { subject, body } = commitMessage([mainSame, simpleSame, fableLine, opusLine, openaiNew, googleSame]);
+  assert.equal(subject, 'Add GPT-6.4 Astra and remove GPT-6.2 Astra');
+  assert.equal(body, ['add jb_litellm/openai/gpt-6.4-astra (index 0.600, $5.00 per task)', 'remove jb_litellm/openai/gpt-6.2-astra', '', 'Source: https://artificialanalysis.ai/agents/coding-agents'].join('\n'));
 });
 
-test('commit subject for a switch and an added top model', () => {
-  assert.equal(commitMessage([mainChange, simpleSame, topAdded]).subject, 'Switch the default model to Gemini 4 Neon and add Claude Fable 5.2');
+test('commit subject for a switch and a replaced line top', () => {
+  assert.equal(commitMessage([mainChange, simpleSame, fableLine, opusLine, openaiNew, googleSame]).subject,
+    'Switch the default model to Gemini 4 Neon, add GPT-6.4 Astra and remove GPT-6.2 Astra');
 });
 
 test('commit subject and body for both roles', () => {
-  const { subject, body } = commitMessage([mainChange, simpleChange]);
+  const { subject, body } = commitMessage([mainChange, simpleChange, ...lines]);
   assert.equal(subject, 'Switch the default model to Gemini 4 Neon and the simple model to GPT-6.1 Sol');
   assert.equal(body, [
     `${opus} -> jb_litellm/gemini-4-neon (index 0.586, $6.86 per task)`,

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { collapseModels, parseRows } from '../lib/leaderboard.mjs';
-import { pickMain, pickSimple, pickTop } from '../lib/rules.mjs';
+import { leaderAlert, LINES, pickLineTops, pickMain, pickSimple } from '../lib/rules.mjs';
 
 const fixtureModels = collapseModels(parseRows(readFileSync(new URL('./fixtures/page.html', import.meta.url), 'utf8')).rows);
 const m = (slug, creator, score, cost) => ({ slug, name: slug, creator, score, cost, agent: 'A', variant: slug });
@@ -58,17 +58,31 @@ test('equal cost picks the higher score', () => {
   assert.equal(r.model.slug, 'o');
 });
 
-test('today top is Gemini 4 Neon', () => {
-  assert.deepEqual(pickTop(fixtureModels), { model: fixtureModels[0], alert: null });
-  assert.equal(fixtureModels[0].slug, 'gemini-4-neon');
+test('today the line tops are Fable 5.2, Opus 5.5, GPT-6.2 Astra and Gemini 4 Neon', () => {
+  const tops = pickLineTops(fixtureModels);
+  assert.deepEqual(tops.map((t) => t.line.id), LINES.map((l) => l.id));
+  assert.deepEqual(tops.map((t) => t.model.slug), ['claude-fable-5-2', 'claude-opus-5-5', 'gpt-6-2-astra', 'gemini-4-neon']);
+  assert.ok(tops.every((t) => t.alert === null));
 });
 
-test('top from a non-base creator is not added and alerts', () => {
-  const r = pickTop([m('k', 'kimi', 0.6, 10), m('a', 'anthropic', 0.59, 1)]);
+test('a line top is the best model of its line, not of its creator', () => {
+  const tops = pickLineTops([m('claude-opus-6', 'anthropic', 0.7, 9), m('claude-fable-5-2', 'anthropic', 0.6, 15), m('gpt-6-4-astra', 'openai', 0.5, 5), m('gemini-4-neon', 'google', 0.5, 5)]);
+  assert.equal(tops.find((t) => t.line.id === 'fable').model.slug, 'claude-fable-5-2');
+  assert.equal(tops.find((t) => t.line.id === 'opus').model.slug, 'claude-opus-6');
+});
+
+test('a line with no model in the leaderboard alerts', () => {
+  const r = pickLineTops([m('gpt-6-4-astra', 'openai', 0.5, 5)]).find((t) => t.line.id === 'google');
   assert.equal(r.model, null);
-  assert.match(r.alert, /^Самая сильная: k/);
+  assert.match(r.alert, /^Google:/);
 });
 
-test('top on an empty leaderboard alerts', () => {
-  assert.notEqual(pickTop([]).alert, null);
+test('image models are not in the OpenAI line', () => {
+  const r = pickLineTops([m('gpt-image-3', 'openai', 0.9, 1), m('gpt-6-2-sol', 'openai', 0.5, 1)]).find((t) => t.line.id === 'openai');
+  assert.equal(r.model.slug, 'gpt-6-2-sol');
+});
+
+test('a non-base leader alerts, a base one does not', () => {
+  assert.match(leaderAlert([m('k', 'kimi', 0.6, 10), m('a', 'anthropic', 0.59, 1)]), /^Лидер рейтинга: k/);
+  assert.equal(leaderAlert(fixtureModels), null);
 });

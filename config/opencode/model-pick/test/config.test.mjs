@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { applyEdits, modify } from 'jsonc-parser';
-import { applyChanges, readRoles } from '../lib/config.mjs';
+import { applyChanges, readRoles, referencedModels } from '../lib/config.mjs';
 
 const fixture = readFileSync(new URL('./fixtures/opencode.json', import.meta.url), 'utf8');
 const sol = 'jb_litellm/openai/gpt-6.2-sol';
@@ -64,7 +64,7 @@ test('an inserted block is written the way the hand-written ones are', () => {
 });
 
 test('adding a model inserts its block and touches no role', () => {
-  const out = applyChanges(fixture, { add: { ref: 'jb_litellm/openai/gpt-6.1-sol', block: sampleBlock } });
+  const out = applyChanges(fixture, { adds: [{ ref: 'jb_litellm/openai/gpt-6.1-sol', block: sampleBlock }] });
   const roles = readRoles(out);
   assert.deepEqual(roles.providers.jb_litellm.models['openai/gpt-6.1-sol'], sampleBlock);
   assert.equal(roles.main, readRoles(fixture).main);
@@ -73,6 +73,33 @@ test('adding a model inserts its block and touches no role', () => {
 
 test('the same block asked for twice is inserted once', () => {
   const ref = 'jb_litellm/openai/gpt-6.1-sol';
-  const out = applyChanges(fixture, { simple: { ref, block: sampleBlock }, add: { ref, block: sampleBlock } });
+  const out = applyChanges(fixture, { simple: { ref, block: sampleBlock }, adds: [{ ref, block: sampleBlock }] });
   assert.equal(out.split('"openai/gpt-6.1-sol": {').length, 2);
+});
+
+test('removing a block deletes only it and keeps every comment', () => {
+  const out = applyChanges(fixture, { remove: ['jb_litellm_anthropic/anthropic/claude-fable-5-2'] });
+  const models = readRoles(out).providers.jb_litellm_anthropic.models;
+  assert.deepEqual(Object.keys(models), ['anthropic/claude-opus-5-5']);
+  assert.equal(commentCount(out), commentCount(fixture));
+});
+
+test('removing and adding in one edit', () => {
+  const out = applyChanges(fixture, { adds: [{ ref: 'jb_litellm/openai/gpt-6.1-sol', block: sampleBlock }], remove: ['jb_litellm/openai/gpt-6.2-astra'] });
+  const models = readRoles(out).providers.jb_litellm.models;
+  assert.equal('openai/gpt-6.2-astra' in models, false);
+  assert.deepEqual(models['openai/gpt-6.1-sol'], sampleBlock);
+});
+
+test('referencedModels lists every model ref outside providers', () => {
+  const refs = referencedModels(fixture);
+  assert.ok(refs.has('jb_litellm_anthropic/anthropic/claude-opus-5-5'));
+  assert.ok(refs.has(sol));
+  assert.equal(refs.has('jb_litellm_anthropic/anthropic/claude-fable-5-2'), false);
+});
+
+test('an added block goes after the block it is given', () => {
+  const out = applyChanges(fixture, { adds: [{ ref: 'jb_litellm/openai/gpt-6.1-sol', block: sampleBlock, after: 'openai/gpt-6.2-astra' }] });
+  const ids = Object.keys(readRoles(out).providers.jb_litellm.models);
+  assert.equal(ids[ids.indexOf('openai/gpt-6.2-astra') + 1], 'openai/gpt-6.1-sol');
 });

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // pick.mjs
 // Weekly model pick: `node pick.mjs [--dry-run]`. Reads the Artificial Analysis coding agents leaderboard, picks the
-// main and the simple model and the top one, checks them in LiteLLM, switches the first two in opencode.json, adds the
-// top one to its model list and commits that file. Runs every
-// day and works once per ISO week. The last stdout line is always `{ status, message }` JSON and the exit code is 0;
+// main and the simple model and the best model of each model line, checks them in LiteLLM, switches the roles in
+// opencode.json, keeps each line's best model in its model list (replacing the line's unused blocks) and commits that
+// file. Runs every day and works once per ISO week. The last stdout line is always `{ status, message }` JSON and the exit code is 0;
 // the opencode automation reads it and sends the message to the phone. The logic is in lib/.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -12,23 +12,21 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // lib/ is loaded inside the run, so that a missing `npm install` is reported like any other failure.
-let applyChanges, readRoles, collapseModels, parseRows, validateRows, buildModelBlock, effortCandidates, effortProbe,
-  infoById, LITELLM_ORIGIN, matchLitellmId, MODELS_DEV_URL, modelIds, PROVIDER_BY_CREATOR, probeRequest, brokenResult,
-  commitMessage, composeResult, isoWeek, ROLE_NAME, shouldSkip, SOURCE_URL, pickMain, pickSimple, pickTop;
+let applyChanges, readRoles, referencedModels, collapseModels, parseRows, validateRows, buildModelBlock, effortCandidates, effortProbe,
+  infoById, LITELLM_ORIGIN, lineBlocks, matchLitellmId, MODELS_DEV_URL, modelIds, PROVIDER_BY_CREATOR, probeRequest, brokenResult,
+  commitMessage, composeResult, isoWeek, ROLE_NAME, shouldSkip, SOURCE_URL, leaderAlert, pickLineTops, pickMain, pickSimple;
 
 async function loadLib() {
-  ({ applyChanges, readRoles } = await import('./lib/config.mjs'));
+  ({ applyChanges, readRoles, referencedModels } = await import('./lib/config.mjs'));
   ({ collapseModels, parseRows, validateRows } = await import('./lib/leaderboard.mjs'));
-  ({ buildModelBlock, effortCandidates, effortProbe, infoById, LITELLM_ORIGIN, matchLitellmId, MODELS_DEV_URL, modelIds, PROVIDER_BY_CREATOR, probeRequest } = await import('./lib/litellm.mjs'));
+  ({ buildModelBlock, effortCandidates, effortProbe, infoById, LITELLM_ORIGIN, lineBlocks, matchLitellmId, MODELS_DEV_URL, modelIds, PROVIDER_BY_CREATOR, probeRequest } = await import('./lib/litellm.mjs'));
   ({ brokenResult, commitMessage, composeResult, isoWeek, ROLE_NAME, shouldSkip, SOURCE_URL } = await import('./lib/report.mjs'));
-  ({ pickMain, pickSimple, pickTop } = await import('./lib/rules.mjs'));
+  ({ leaderAlert, pickLineTops, pickMain, pickSimple } = await import('./lib/rules.mjs'));
 }
 
 const TIMEOUT_MS = 30_000;
 const BRANCH = 'master';
-// The key of a role's outcome in lib/config.mjs `applyChanges`.
-const CHANGE_KEY = { main: 'main', simple: 'simple', top: 'add' };
-const KEEP = { main: 'Основную не меняю.', simple: 'Попроще не меняю.', top: 'В конфиг не добавляю.' };
+const KEEP = { main: 'Основную не меняю.', simple: 'Попроще не меняю.' };
 
 const dryRun = process.argv.includes('--dry-run');
 const here = dirname(fileURLToPath(import.meta.url));
@@ -109,16 +107,26 @@ async function resolveRole(role, picked, roles, litellm, key) {
   }
 }
 
-// The top model is only added to the config. A block one of the roles adds already counts as there.
-async function resolveTop(picked, roles, litellm, key, outcomes) {
-  const base = { role: 'top', to: null, model: picked.model, alert: picked.alert };
+const addsOf = (lines) => lines.filter((o) => o.to).map((o) => ({ ref: o.to, block: o.block, after: o.after }));
+
+// The line's best model stays in the config; its other blocks go unless something refers to them. `text` is the config
+// with the role changes and the earlier lines' blocks applied.
+async function resolveLine(picked, text, litellm, key) {
+  const providers = readRoles(text).providers;
+  const provider = PROVIDER_BY_CREATOR[picked.line.creator];
+  const used = referencedModels(text);
+  const blocks = lineBlocks(picked.line, providers[provider]?.models).map((id) => ({ ref: `${provider}/${id}`, name: blockName(providers, `${provider}/${id}`) }));
+  const unused = blocks.filter((b) => !used.has(b.ref));
+  const base = { role: 'line', line: picked.line, model: picked.model, to: null, removed: [], kept: unused.map((b) => b.name), alert: picked.alert };
   if (!picked.model) return base;
   try {
-    const { ref, block } = await resolveModel(picked.model, roles.providers, litellm, key);
-    if (!block || outcomes.some((o) => o.to === ref && o.block)) return base;
-    return { ...base, to: ref, block };
+    const { ref, block } = await resolveModel(picked.model, providers, litellm, key);
+    const removed = unused.filter((b) => b.ref !== ref);
+    // The new block goes next to the line's blocks that stay.
+    const after = blocks.filter((b) => !removed.includes(b)).at(-1)?.ref.slice(provider.length + 1);
+    return { ...base, to: block ? ref : null, block, after, removed };
   } catch (error) {
-    return { ...base, alert: withReason(picked, 'top', error.message) };
+    return { ...base, model: null, alert: `${picked.line.label}: ${error.message}. Список не меняю.` };
   }
 }
 
@@ -152,12 +160,16 @@ async function run() {
     await resolveRole('main', pickMain(models), roles, litellm, key),
     await resolveRole('simple', pickSimple(models), roles, litellm, key),
   ];
-  outcomes.push(await resolveTop(pickTop(models), roles, litellm, key, outcomes));
+  const withRoles = applyChanges(text, Object.fromEntries(outcomes.filter((o) => o.to).map((o) => [o.role, { ref: o.to, block: o.block }])));
+  const lines = [];
+  for (const picked of pickLineTops(models)) {
+    lines.push(await resolveLine(picked, applyChanges(withRoles, { adds: addsOf(lines) }), litellm, key));
+  }
+  outcomes.push(...lines, { role: 'leader', alert: leaderAlert(models) });
   const result = composeResult(outcomes);
 
-  const changes = Object.fromEntries(outcomes.filter((o) => o.to).map((o) => [CHANGE_KEY[o.role], { ref: o.to, block: o.block }]));
-  if (Object.keys(changes).length) {
-    const updated = applyChanges(text, changes);
+  const updated = applyChanges(withRoles, { adds: addsOf(lines), remove: lines.flatMap((o) => o.removed.map((r) => r.ref)) });
+  if (updated !== text) {
     readRoles(updated);
     if (dryRun) {
       const scratch = join(mkdtempSync(join(tmpdir(), 'model-pick-')), 'opencode.json');

@@ -17,6 +17,12 @@ const accepts = {
 
 const normalize = (id) => id.slice(id.lastIndexOf('/') + 1).toLowerCase().replaceAll('.', '-');
 
+// Config model ids of a line (lib/rules.mjs `LINES`) in its provider's models.
+export function lineBlocks(line, providerModels) {
+  const accept = accepts[line.creator];
+  return Object.keys(providerModels ?? {}).filter((id) => accept(id) && !id.includes('@') && line.match.test(normalize(id)));
+}
+
 export function matchLitellmId(creator, slug, ids) {
   const accept = accepts[creator];
   if (!accept) return { id: null, error: `${slug}: провайдер ${creator} не поддерживается` };

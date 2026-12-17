@@ -1,10 +1,11 @@
 // lib/report.mjs
 // What a run tells Max (the push text, in Russian) and git (the commit message), and whether this week is done.
-// A role outcome is `{ role, from, fromName, to, model, alert }`: `to` is null when the role stays as it is. The `top`
-// outcome is `{ role: 'top', to, model, alert }`: `to` is the ref of a block added to the config, null if none was.
+// A role outcome is `{ role, from, fromName, to, model, alert }`: `to` is null when the role stays as it is. A line
+// outcome is `{ role: 'line', line, model, to, removed, kept, alert }`: `to` is the ref of the added block of the line's
+// best model, `removed` the `{ ref, name }` blocks of the line taken out, `kept` its block names when nothing was picked.
 export const SOURCE_URL = 'https://artificialanalysis.ai/agents/coding-agents';
 
-export const ROLE_NAME = { main: 'Основная', simple: 'Попроще', top: 'Самая сильная' };
+export const ROLE_NAME = { main: 'Основная', simple: 'Попроще' };
 const COMMIT_ROLE = { main: 'default', simple: 'simple' };
 
 // ISO 8601 week of the local date, such as `2026-W49`: weeks start on Monday, week 1 holds the first Thursday.
@@ -22,23 +23,33 @@ export function shouldSkip(state, now) {
   return state?.week === isoWeek(now);
 }
 
-const switches = (outcomes) => outcomes.filter((o) => o.role !== 'top' && o.to);
-const added = (outcomes) => outcomes.find((o) => o.role === 'top' && o.to);
+const ROLES = ['main', 'simple'];
+const switches = (outcomes) => outcomes.filter((o) => ROLES.includes(o.role) && o.to);
+const lineOutcomes = (outcomes) => outcomes.filter((o) => o.role === 'line');
 
 const TITLE = 'Еженедельный выбор моделей';
 
-// One message: the top, main and simple models, then what needs a look.
+function lineText(o) {
+  if (!o.model) return o.kept.join(', ') || '—';
+  return o.removed.length ? `${o.removed.map((r) => r.name).join(', ')} → ${o.model.name}` : o.model.name;
+}
+
+// A line per provider with the best model of each of its lines, then the two roles, then what needs a look.
 export function composeResult(outcomes) {
-  const alerts = outcomes.map((o) => o.alert).filter(Boolean).map((alert) => alert.replaceAll('\n', ' '));
-  const switched = switches(outcomes);
-  const role = (name) => outcomes.find((o) => o.role === name);
-  const slot = (name) => {
-    const o = role(name);
+  const alerts = outcomes.flatMap((o) => (o.alert ? o.alert.split('\n') : []));
+  const lines = lineOutcomes(outcomes);
+  const labels = [...new Set(lines.map((o) => o.line.label))];
+  const role = (name) => {
+    const o = outcomes.find((x) => x.role === name);
     return o?.to ? `${o.fromName} → ${o.model.name}` : o?.fromName;
   };
-  const changed = switched.length > 0 || Boolean(added(outcomes));
-  const head = `${changed ? TITLE : `${TITLE}. Модели те же`}: ${role('top')?.model?.name ?? '—'} / ${slot('main')} / ${slot('simple')}`;
-  const message = alerts.length ? `${head}. ${alerts.join(' ')}` : head;
+  const message = [
+    `${TITLE}.`,
+    ...labels.map((label) => `${label}: ${lines.filter((o) => o.line.label === label).map(lineText).join(', ')}.`),
+    `Мои модели: ${role('main')} и ${role('simple')}.`,
+    ...alerts,
+  ].join('\n');
+  const changed = switches(outcomes).length > 0 || lines.some((o) => o.to || o.removed.length);
   const status = alerts.length ? 'attention' : changed ? 'changed' : 'unchanged';
   return { status, message };
 }
@@ -49,14 +60,22 @@ export function brokenResult(reason) {
 
 const numbers = (model) => `(index ${model.score.toFixed(3)}, $${model.cost.toFixed(2)} per task)`;
 
+const listed = (parts) => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '');
+
 export function commitMessage(outcomes) {
   const switched = switches(outcomes);
-  const top = added(outcomes);
-  const switchPart = switched.length ? `Switch the ${switched.map((o) => `${COMMIT_ROLE[o.role]} model to ${o.model.name}`).join(' and the ')}` : '';
-  const subject = !top ? switchPart : switchPart ? `${switchPart} and add ${top.model.name}` : `Add ${top.model.name} to the model list`;
+  const lines = lineOutcomes(outcomes);
+  const adds = lines.filter((o) => o.to);
+  const removed = lines.flatMap((o) => o.removed);
+  const parts = [];
+  if (switched.length) parts.push(`switch the ${switched.map((o) => `${COMMIT_ROLE[o.role]} model to ${o.model.name}`).join(' and the ')}`);
+  if (adds.length) parts.push(`add ${listed(adds.map((o) => o.model.name))}`);
+  if (removed.length) parts.push(`remove ${listed(removed.map((r) => r.name))}`);
+  const subject = listed(parts).replace(/^./, (c) => c.toUpperCase());
   const body = [
     ...switched.map((o) => `${o.from} -> ${o.to} ${numbers(o.model)}`),
-    ...(top ? [`add ${top.to} ${numbers(top.model)}`] : []),
+    ...adds.map((o) => `add ${o.to} ${numbers(o.model)}`),
+    ...removed.map((r) => `remove ${r.ref}`),
     '',
     `Source: ${SOURCE_URL}`,
   ].join('\n');

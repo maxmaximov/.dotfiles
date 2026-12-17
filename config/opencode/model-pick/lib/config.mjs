@@ -1,5 +1,5 @@
 // lib/config.mjs
-// The two roles in opencode.json and the edit that switches them. The file is JSONC with comments and hand-kept
+// The two roles in opencode.json and the edit that switches them and adds and removes model blocks. The file is JSONC with comments and hand-kept
 // formatting, so it is edited in place: changed values only, and a new model block written the way the existing ones
 // are (a key per line, a value on one line unless it gets too long). Pure: text in, text out.
 import { applyEdits, findNodeAtLocation, modify, parse, parseTree } from 'jsonc-parser';
@@ -40,10 +40,11 @@ function property(key, value, indent, last) {
   ];
 }
 
-function insertBlock(text, provider, id, block) {
+// After the `after` model's block if it is there, else after the last one.
+function insertBlock(text, provider, id, block, after) {
   const models = findNodeAtLocation(parseTree(text), ['providers', provider, 'models']);
   if (!models) throw new Error(`в opencode.json нет providers.${provider}.models`);
-  const last = models.children?.at(-1);
+  const last = models.children?.find((node) => node.children[0].value === after) ?? models.children?.at(-1);
   if (!last) throw new Error(`providers.${provider}.models пуст`);
   const lineStart = text.lastIndexOf('\n', last.offset) + 1;
   const indent = text.slice(lineStart, last.offset);
@@ -55,6 +56,18 @@ function insertBlock(text, provider, id, block) {
   ];
   const end = last.offset + last.length;
   return `${text.slice(0, end)},\n${lines.join('\n')}${text.slice(end)}`;
+}
+
+// Every string outside `providers`: the refs that are in use, so their blocks must stay.
+export function referencedModels(text) {
+  const { providers, ...rest } = parse(text, [], { allowTrailingComma: true });
+  const refs = new Set();
+  const walk = (value) => {
+    if (typeof value === 'string') refs.add(value);
+    else if (value && typeof value === 'object') Object.values(value).forEach(walk);
+  };
+  walk(rest);
+  return refs;
 }
 
 const set = (text, path, value) => applyEdits(text, modify(text, path, value, { formattingOptions: { insertSpaces: true, tabSize: 2 } }));
@@ -70,11 +83,15 @@ export function applyChanges(text, changes) {
   if (changes.simple) {
     for (const agent of SIMPLE_AGENTS) out = set(out, ['agents', agent, 'model'], changes.simple.ref);
   }
-  for (const change of [changes.main, changes.simple, changes.add]) {
+  for (const ref of changes.remove ?? []) {
+    const [provider, id] = splitRef(ref);
+    out = set(out, ['providers', provider, 'models', id], undefined);
+  }
+  for (const change of [changes.main, changes.simple, ...(changes.adds ?? [])]) {
     if (!change?.block) continue;
     const [provider, id] = splitRef(change.ref);
     if (readRoles(out).providers[provider]?.models?.[id]) continue;
-    out = insertBlock(out, provider, id, change.block);
+    out = insertBlock(out, provider, id, change.block, change.after);
   }
   return out;
 }
