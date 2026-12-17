@@ -38,7 +38,6 @@ test('unchanged: a line per provider and my models', () => {
   assert.deepEqual(composeResult([mainSame, simpleSame, ...tops]), {
     status: 'unchanged',
     message: [
-      'Еженедельный выбор моделей.',
       'Anthropic: Claude Fable 5.2, Claude Opus 5.5.',
       'OpenAI: GPT-6.2 Astra.',
       'Google: Gemini 4 Neon.',
@@ -50,24 +49,24 @@ test('unchanged: a line per provider and my models', () => {
 test('a replaced tracked top and a switched role show arrows', () => {
   const r = composeResult([mainChange, simpleSame, fableTop, opusTop, openaiNew, googleSame]);
   assert.equal(r.status, 'changed');
-  assert.equal(r.message.split('\n')[2], 'OpenAI: GPT-6.2 Astra → GPT-6.4 Astra.');
-  assert.equal(r.message.split('\n')[4], 'Мои модели: Claude Opus 5.5 → Gemini 4 Neon и GPT-6.2 Sol.');
+  assert.equal(r.message.split('\n')[1], 'OpenAI: GPT-6.2 Astra → GPT-6.4 Astra.');
+  assert.equal(r.message.split('\n')[3], 'Мои модели: Claude Opus 5.5 → Gemini 4 Neon и GPT-6.2 Sol.');
 });
 
 test('a removed block alone is a change', () => {
   const r = composeResult([mainSame, simpleSame, fableTop, opusTop, { ...openaiSame, removed: [{ ref: 'x', name: 'GPT-6.1 Astra' }] }, googleSame]);
   assert.equal(r.status, 'changed');
-  assert.equal(r.message.split('\n')[2], 'OpenAI: GPT-6.1 Astra → GPT-6.2 Astra.');
+  assert.equal(r.message.split('\n')[1], 'OpenAI: GPT-6.1 Astra → GPT-6.2 Astra.');
 });
 
 test('a blocked tracked tier shows what is kept, and alerts go last, one per row', () => {
   const r = composeResult([mainSame, { ...simpleSame, alert: 'Попроще: раз.\nПопроще: два.' }, fableTop, opusTop, openaiSame, googleBlocked]);
   assert.equal(r.status, 'attention');
-  assert.deepEqual(r.message.split('\n').slice(3), ['Google: Gemini 4 Neon.', 'Мои модели: Gemini 4 Neon и GPT-6.2 Sol.', 'Попроще: раз.', 'Попроще: два.', 'Google: что-то.']);
+  assert.deepEqual(r.message.split('\n').slice(2), ['Google: Gemini 4 Neon.', 'Мои модели: Gemini 4 Neon и GPT-6.2 Sol.', 'Попроще: раз.', 'Попроще: два.', 'Google: что-то.']);
 });
 
 test('broken result', () => {
-  assert.deepEqual(brokenResult('нет ключа'), { status: 'broken', message: 'Еженедельный выбор моделей. Сломалось: нет ключа' });
+  assert.deepEqual(brokenResult('нет ключа'), { status: 'broken', message: 'Сломалось: нет ключа' });
 });
 
 test('commit subject for one role', () => {

@@ -28,8 +28,6 @@ const ROLES = ['main', 'simple'];
 const switches = (outcomes) => outcomes.filter((o) => ROLES.includes(o.role) && o.to);
 const trackedOutcomes = (outcomes) => outcomes.filter((o) => o.role === 'tracked');
 
-const TITLE = 'Еженедельный выбор моделей';
-
 function trackedText(o) {
   if (!o.model) return o.kept.join(', ') || '—';
   return o.removed.length ? `${o.removed.map((r) => r.name).join(', ')} → ${o.model.name}` : o.model.name;
@@ -45,7 +43,6 @@ export function composeResult(outcomes) {
     return o?.to ? `${o.fromName} → ${o.model.name}` : o?.fromName;
   };
   const message = [
-    `${TITLE}.`,
     ...labels.map((label) => `${label}: ${lines.filter((o) => o.tracked.label === label).map(trackedText).join(', ')}.`),
     `Мои модели: ${role('main')} и ${role('simple')}.`,
     ...alerts,
@@ -56,7 +53,7 @@ export function composeResult(outcomes) {
 }
 
 export function brokenResult(reason) {
-  return { status: 'broken', message: `${TITLE}. Сломалось: ${reason}` };
+  return { status: 'broken', message: `Сломалось: ${reason}` };
 }
 
 const numbers = (model) => `(index ${model.score.toFixed(3)}, $${model.cost.toFixed(2)} per task)`;

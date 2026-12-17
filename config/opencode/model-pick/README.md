@@ -45,7 +45,7 @@ node pick.mjs
 Запись автоматизации хранится в базе opencode, а не здесь. Пуш на телефон может слать только сессия, заведённая
 с телефона, поэтому:
 
-1. В приложении opencode на телефоне создай сессию «Модели: еженедельный выбор» с моделью
+1. В приложении opencode на телефоне создай сессию «Еженедельный выбор моделей» с моделью
    `jb_litellm/openai/gpt-6.2-sol`.
 2. Попроси её выполнить в Code Mode:
 
@@ -55,15 +55,14 @@ await tools.automation.create({
   trigger: { type: 'cron', cron: '0 0 * * *', tz: 'Europe/Amsterdam' },
   action: {
     type: 'prompt',
-    prompt: 'Запусти `node ~/.dotfiles/config/opencode/model-pick/pick.mjs` и прочитай последнюю строку вывода — это JSON {status, message}. Если status = skipped, ответь «ок» и больше ничего не делай. Иначе вызови notify_phone с заголовком «Модели opencode» и телом message (до 300 символов; если длиннее — сократи, сохранив названия моделей) и ответь одной строкой.',
+    prompt: 'Запусти `node ~/.dotfiles/config/opencode/model-pick/pick.mjs` и прочитай последнюю строку вывода — это JSON {status, message}. Если status = skipped, ответь «ок» и больше ничего не делай. Иначе вызови notify_phone с заголовком «Еженедельный выбор моделей» и телом message (до 300 символов; если длиннее — сократи, сохранив названия моделей) и ответь одной строкой.',
   },
 });
 ```
 
-Пуш — одно сообщение:
+Пуш — одно сообщение с заголовком «Еженедельный выбор моделей»:
 
 ```
-Еженедельный выбор моделей.
 Anthropic: Claude Fable 5.2, Claude Opus 5.5.
 OpenAI: GPT-6.2 Astra → GPT-6.3 Astra.
 Google: Gemini 4 Neon.
